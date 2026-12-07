@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-
 const Color fcCream = Color(0xFFFDF6E9);
 const Color fcCard = Color(0xFFFFFDF8);
 const Color fcLine = Color(0xFFE4DCCB);
@@ -152,3 +151,4 @@ class FcEmptyState extends StatelessWidget {
     );
   }
 }
+

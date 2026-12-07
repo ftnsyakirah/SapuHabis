@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../services/catalog_api.dart';
-import '../services/order_api.dart';
+import '../service/catalog_api.dart';
+import '../service/order_api.dart';
 import '../theme/app_colors.dart';
 
 class CheckoutScreen extends StatefulWidget {

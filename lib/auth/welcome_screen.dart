@@ -4,7 +4,7 @@ import '../theme/app_colors.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/auth_page.dart';
 import '../widgets/sapu_logo.dart';
-import 'login_screen.dart';
+import 'login_type_screen.dart';
 import 'register_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -75,9 +75,10 @@ class WelcomeScreen extends StatelessWidget {
             label: 'I already have an account',
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
+              MaterialPageRoute(builder: (_) => const LoginTypeScreen()),
             ),
           ),
+
           const SizedBox(height: 14),
           const Center(
             child: Text(

@@ -20,8 +20,8 @@ class FieldSpec {
 }
 
 class DocSpec {
-  ///sent to backend as the upload field name.match REQUIRED_DOCS in
-  ///backend /app/validation.py
+  /// Sent to the backend as the upload field name. Must match REQUIRED_DOCS
+  /// in backend/app/validation.py.
   final String key;
   final String title;
   final String helper;
@@ -65,18 +65,22 @@ const _foodBusiness = AccountConfig(
   ],
   documents: [
     DocSpec(
+      'ssm_certificate',
       'SSM certificate (Form 9 or 13)',
       'Company registration certificate from SSM.',
     ),
     DocSpec(
+      'business_licence',
       'Business or premises licence',
       'Valid licence issued by your local council.',
     ),
     DocSpec(
+      'owner_id',
       "Director's or owner's ID (NRIC or passport)",
       'NRIC front and back, or passport photo page.',
     ),
     DocSpec(
+      'halal_certificate',
       'Halal or food safety certificate',
       'e.g. JAKIM Halal or MeSTI certificate.',
     ),
@@ -115,18 +119,22 @@ const _charity = AccountConfig(
   ],
   documents: [
     DocSpec(
+      'registration_certificate',
       'Registration certificate (ROS or SSM)',
       'Proof that your organisation is legally registered.',
     ),
     DocSpec(
+      'proof_of_address',
       'Proof of address',
       'Recent utility bill or tenancy agreement for your office.',
     ),
     DocSpec(
+      'representative_id',
       "Representative's ID (NRIC or passport)",
       'NRIC front and back, or passport photo page.',
     ),
     DocSpec(
+      'authorisation_letter',
       'Authorisation letter',
       'Signed letter on your letterhead authorising you to register.',
     ),

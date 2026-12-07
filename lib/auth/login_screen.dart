@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_page.dart';
 import '../widgets/sapu_logo.dart';
+import 'account_type.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final AccountType accountType;
+  const LoginScreen({super.key, required this.accountType});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -18,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -26,11 +30,44 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() {
-    // TODO: connect to your backend / Firebase here.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Logging in as ${_emailCtrl.text.trim()}')),
-    );
+  Future<void> _login() async {
+    final email = _emailCtrl.text.trim();
+    final password = _passCtrl.text;
+    if (email.isEmpty || password.isEmpty) {
+      _snack('Please enter your email and password.');
+      return;
+    }
+
+    setState(() => _loading = true);
+    try {
+      final result = await ApiService.login(
+        email: email,
+        password: password,
+        accountType: widget.accountType,
+      );
+      if (!mounted) return;
+      // TODO: save result['access_token'] (e.g. flutter_secure_storage)
+      // and open your home screen here.
+      final pending = result['verification_status'] == 'pending';
+      _snack(pending
+          ? 'Logged in. Your organisation is still being verified.'
+          : 'Logged in successfully.');
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } on TimeoutException {
+      _snack('The server took too long to respond. Please try again.');
+    } catch (_) {
+      _snack('Could not reach the server. Check your internet and try again.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -44,42 +81,52 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [BackCircleButton(), SapuLogo(height: 34)],
           ),
           const SizedBox(height: 28),
-          const Text(
-            'GOOD TO SEE YOU AGAIN',
-            style: TextStyle(
-              fontSize: 10.5,
-              letterSpacing: 1.2,
-              fontWeight: FontWeight.w800,
-              color: AppColors.green,
-            ),
-          ),
+          const Text('GOOD TO SEE YOU AGAIN',
+              style: TextStyle(
+                  fontSize: 10.5,
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.green)),
           const SizedBox(height: 10),
-          const Text(
-            'Welcome back.',
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w800,
-              color: AppColors.dark,
-            ),
-          ),
+          const Text('Welcome back.',
+              style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.dark)),
           const SizedBox(height: 10),
           const Text(
             'Your next delicious find is waiting.\nLog in and pick up where you left off.',
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.4,
-              color: AppColors.textGrey,
+            style:
+                TextStyle(fontSize: 14, height: 1.4, color: AppColors.textGrey),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.softGreen,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.accountType.icon, size: 16, color: AppColors.green),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text('Logging in as ${widget.accountType.label}',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.dark)),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 28),
-          const Text(
-            'Email address',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.dark,
-            ),
-          ),
+          const SizedBox(height: 24),
+          const Text('Email address',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.dark)),
           const SizedBox(height: 8),
           AppTextField(
             controller: _emailCtrl,
@@ -88,14 +135,11 @@ class _LoginScreenState extends State<LoginScreen> {
             keyboardType: TextInputType.emailAddress,
           ),
           const SizedBox(height: 18),
-          const Text(
-            'Password',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.dark,
-            ),
-          ),
+          const Text('Password',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.dark)),
           const SizedBox(height: 8),
           AppTextField(
             controller: _passCtrl,
@@ -117,14 +161,15 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: () {},
-              child: const Text(
-                'Forgot password?',
-                style: TextStyle(fontSize: 12, color: AppColors.green),
-              ),
+              child: const Text('Forgot password?',
+                  style: TextStyle(fontSize: 12, color: AppColors.green)),
             ),
           ),
           const SizedBox(height: 4),
-          PrimaryButton(label: 'Log in', onPressed: _login),
+          PrimaryButton(
+            label: _loading ? 'Logging in...' : 'Log in',
+            onPressed: _loading ? null : _login,
+          ),
           const SizedBox(height: 18),
           const OrDivider(),
           const SizedBox(height: 18),
@@ -135,23 +180,19 @@ class _LoginScreenState extends State<LoginScreen> {
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Text(
-                  'New to SapuHabis!? ',
-                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
-                ),
+                const Text('New to SapuHabis!? ',
+                    style:
+                        TextStyle(fontSize: 12, color: AppColors.textGrey)),
                 GestureDetector(
                   onTap: () => Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(builder: (_) => const RegisterScreen()),
                   ),
-                  child: const Text(
-                    'Create an account',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.green,
-                    ),
-                  ),
+                  child: const Text('Create an account',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.green)),
                 ),
               ],
             ),
@@ -166,32 +207,22 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: AppColors.softGreen,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
-                  Icons.eco_outlined,
-                  size: 20,
-                  color: AppColors.green,
-                ),
+                child: const Icon(Icons.eco_outlined,
+                    size: 20, color: AppColors.green),
               ),
               const SizedBox(width: 12),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Every rescue counts.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.dark,
-                      ),
-                    ),
-                    Text(
-                      'Good for your wallet. Better for the planet.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: AppColors.textGrey,
-                      ),
-                    ),
+                    Text('Every rescue counts.',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.dark)),
+                    Text('Good for your wallet. Better for the planet.',
+                        style: TextStyle(
+                            fontSize: 10.5, color: AppColors.textGrey)),
                   ],
                 ),
               ),

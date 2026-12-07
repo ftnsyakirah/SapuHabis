@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'auth/welcome_screen.dart';
-import 'FoodCharity/screen_dashboard.dart';
+import 'screens/main_shell.dart';
 import 'theme/app_colors.dart';
 
 /// Set to true to open the dashboard directly while you are designing it.
@@ -41,10 +41,10 @@ class SapuHabisApp extends StatelessWidget {
         );
       },
       home: kPreviewFoodCharityDashboard
-          ? const FoodCharityDashboard()
+          ? const MainShell()
           : const WelcomeScreen(),
       routes: {
-        foodCharityDashboardRoute: (_) => const FoodCharityDashboard(),
+        foodCharityDashboardRoute: (_) => const MainShell(),
       },
     );
   }

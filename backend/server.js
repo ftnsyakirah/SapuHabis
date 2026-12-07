@@ -3,21 +3,66 @@
 const http = require('node:http');
 const { DatabaseSync } = require('node:sqlite');
 const catalog = require('./catalog');
+const orders = require('./orders');
 const { seedDemoDataIfEmpty } = require('./seed');
+const { gatewayFromEnv, PaymentError, WebhookSignatureError } = require('./payments');
 
-function createApp({ dbPath = process.env.CATALOG_DB || 'catalog.db', now = () => new Date(), seed = true } = {}) {
+const MAX_BODY_BYTES = 100 * 1024;
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new orders.OrderError(413, 'payload_too_large', 'Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function resultPage(kind, orderId) {
+  const safeId = String(orderId || '').replace(/[^a-z0-9_]/gi, '');
+  const ok = kind === 'success';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${ok ? 'Payment received' : 'Payment cancelled'}</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fbf7ee;color:#16301f;display:grid;place-items:center;min-height:100vh;padding:24px}
+.card{background:#fff;border:1px solid #e6e0cf;border-radius:24px;padding:32px;max-width:380px;text-align:center}
+h1{margin:0 0 8px;font-size:24px}p{color:#6b7a6f;line-height:1.5}code{background:#f1ecd9;border-radius:8px;padding:2px 8px}</style></head>
+<body><div class="card"><h1>${ok ? 'Thank you!' : 'Payment cancelled'}</h1>
+<p>${ok ? 'Your payment is being confirmed. Go back to the SapuHabis app to see your pickup code.' : 'No money was taken. Go back to the SapuHabis app to try again.'}</p>
+${safeId ? `<p>Order <code>${safeId}</code></p>` : ''}</div></body></html>`;
+}
+
+function createApp({
+  dbPath = process.env.CATALOG_DB || 'catalog.db',
+  now = () => new Date(),
+  seed = true,
+  gateway = gatewayFromEnv(),
+  publicBaseUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 8000}`,
+  holdMinutes = Number(process.env.ORDER_HOLD_MINUTES || 30), 
+} = {}) {
   const db = new DatabaseSync(dbPath);
   db.function('haversine', { deterministic: true }, catalog.haversineKm);
   db.exec(catalog.SCHEMA);
+  db.exec(orders.ORDER_SCHEMA);
   if (seed) seedDemoDataIfEmpty(db, now());
 
+  const ctx = { db, gateway, now, holdMinutes, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
   const corsOrigin = process.env.CORS_ORIGIN || '*';
 
-  const handler = (req, res) => {
-    const send = (status, body) => {
-      const text = JSON.stringify(body);
+  const handler = async (req, res) => {
+    const send = (status, body, contentType = 'application/json; charset=utf-8') => {
+      const text = contentType.startsWith('application/json') ? JSON.stringify(body) : body;
       res.writeHead(status, {
-        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Type': contentType,
         'Content-Length': Buffer.byteLength(text),
         'Access-Control-Allow-Origin': corsOrigin,
       });
@@ -28,17 +73,49 @@ function createApp({ dbPath = process.env.CATALOG_DB || 'catalog.db', now = () =
       if (req.method === 'OPTIONS') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': corsOrigin,
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type',
         });
         return res.end();
       }
-      if (req.method !== 'GET') return send(405, { error: 'method_not_allowed' });
 
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname.replace(/\/+$/, '') || '/';
 
+      if (req.method === 'POST') {
+        if (path === '/api/webhooks/stripe') {
+          if (!gateway) return send(503, { error: 'payments_not_configured' });
+          const raw = await readBody(req); 
+          const event = gateway.verifyWebhook(raw, req.headers['stripe-signature'], { now: now().getTime() });
+          const result = await orders.handleWebhookEvent(ctx, event);
+          return send(200, { received: true, result });
+        }
+        if (path === '/api/orders') {
+          let body;
+          try {
+            body = JSON.parse((await readBody(req)) || '{}');
+          } catch (err) {
+            if (err instanceof orders.OrderError) throw err;
+            return send(400, { error: 'invalid_json', message: 'Request body is not valid JSON' });
+          }
+          return send(201, await orders.createOrder(ctx, body));
+        }
+        const cancel = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)\/cancel$/);
+        if (cancel) return send(200, await orders.cancelOrder(ctx, cancel[1]));
+        return send(404, { error: 'not_found' });
+      }
+
+      if (req.method !== 'GET') return send(405, { error: 'method_not_allowed' });
+
       if (path === '/api/health') return send(200, { status: 'ok' });
+
+      if (path === '/payment/success' || path === '/payment/cancel') {
+        const kind = path.endsWith('success') ? 'success' : 'cancel';
+        return send(200, resultPage(kind, url.searchParams.get('order_id')), 'text/html; charset=utf-8');
+      }
+
+      const order = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)$/);
+      if (order) return send(200, await orders.getOrder(ctx, order[1]));
 
       if (path === '/api/catalog') {
         const params = catalog.parseCatalogParams(url.searchParams);
@@ -57,20 +134,39 @@ function createApp({ dbPath = process.env.CATALOG_DB || 'catalog.db', now = () =
       if (err instanceof catalog.QueryError) {
         return send(400, { error: 'invalid_query', details: err.details });
       }
+      if (err instanceof orders.OrderError) {
+        return send(err.status, { error: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) });
+      }
+      if (err instanceof PaymentError) {
+        return send(err.status, { error: err.code, message: err.message });
+      }
+      if (err instanceof WebhookSignatureError) {
+        return send(400, { error: 'invalid_signature' });
+      }
       console.error(err);
       return send(500, { error: 'server_error' });
     }
   };
 
-  return { handler, db, close: () => db.close() };
+  return { handler, db, ctx, close: () => db.close() };
 }
 
 if (require.main === module) {
   const app = createApp();
   const port = Number(process.env.PORT || 8000);
+  if (!app.ctx.gateway) {
+    console.warn('STRIPE_SECRET_KEY is not set: free donations work, paid orders return 503.');
+  }
+  setInterval(() => {
+    orders.expireStaleOrders(app.ctx).catch((err) => console.error('sweeper:', err.message));
+  }, 60 * 1000).unref();
+
   http.createServer(app.handler).listen(port, '0.0.0.0', () => {
-    console.log(`SapuHabis catalog API listening on http://0.0.0.0:${port}`);
+    console.log(`SapuHabis API listening on http://0.0.0.0:${port}`);
   });
 }
+
+module.exports = { createApp };
+
 
 module.exports = { createApp };

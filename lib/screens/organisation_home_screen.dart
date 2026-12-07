@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../services/catalog_api.dart';
+import '../service/catalog_api.dart';
 import '../theme/app_colors.dart';
 import '../widgets/sapu_logo.dart';
 

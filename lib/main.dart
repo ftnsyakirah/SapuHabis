@@ -4,6 +4,7 @@ import 'auth/welcome_screen.dart';
 import 'screens/main_shell.dart';
 import 'theme/app_colors.dart';
 
+
 /// Set to true to open the dashboard directly while you are designing it.
 /// Set back to false so the app starts at the welcome screen again.
 const bool kPreviewFoodCharityDashboard = true;

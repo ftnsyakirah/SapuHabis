@@ -90,23 +90,54 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
 
   // Sample history so the tab is not empty. Replace with your database later.
   final List<_Record> _history = [
-    const _Record(
-        Donation('Rice Sack', '50 kg · Giant Tebrau', '', icon: Icons.inventory_2),
-        2,
-        '08 Oct 2025',
-        'Approved'),
-    const _Record(
-        Donation('Bread Bundle', '100 packs · Tesco Skudai', '',
-            icon: Icons.bakery_dining),
-        1,
-        '05 Oct 2025',
-        'Completed'),
-    const _Record(
-        Donation('Canned Food', '200 cans · Mydin', '', icon: Icons.takeout_dining),
-        1,
-        '01 Oct 2025',
-        'Rejected'),
-  ];
+  const _Record(
+    Donation(
+      'Request 1',
+      'Potato · 2 lots',
+      '',
+      image: 'assets/images/POTATO.jpg',
+    ),
+    2,
+    '08 Oct 2025',
+    'Approved',
+  ),
+
+  const _Record(
+    Donation(
+      'Request 2',
+      'Bread · 1 lot',
+      '',
+      image: 'assets/images/Bread.jpg',
+    ),
+    1,
+    '05 Oct 2025',
+    'Completed',
+  ),
+
+  const _Record(
+    Donation(
+      'Request 3',
+      'Egg · 1 lot',
+      '',
+      image: 'assets/images/eggs_gredC.jpg',
+    ),
+    1,
+    '01 Oct 2025',
+    'Rejected',
+  ),
+
+  const _Record(
+    Donation(
+      'Request 4',
+      'Milk · 3 lots',
+      '',
+      image: 'assets/images/food.jpg',
+    ),
+    3,
+    '10 Oct 2025',
+    'Pending',
+  ),
+];
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -222,13 +253,22 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
             ),
           ),
           Row(children: [
-            Image.asset(
-              'assets/images/logo.jpg',
-              width: 28,
-              height: 28,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(width: 6),
+  Container(
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: _line),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.asset(
+        'assets/images/logo.jpg',
+        fit: BoxFit.cover,
+      ),
+    ),
+  ),
+  const SizedBox(width: 6),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               const Text('SapuHabis!',
                   style: TextStyle(

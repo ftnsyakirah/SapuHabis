@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'screen_myrequest.dart';
+import 'screen_supermarket.dart';
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
 // Use it from your existing app:
 //   Navigator.push(context, MaterialPageRoute(builder: (_) => const FoodCharityDashboard()));
@@ -225,7 +226,21 @@ class FoodCharityDashboard extends StatelessWidget {
               ),
               
               const SizedBox(width: 8),
-              Expanded(child: _action(Icons.storefront_outlined, 'View Supermarket')),
+
+              Expanded(
+                child: _action(
+                  Icons.storefront_outlined,
+                  'View Supermarket',
+                    onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SupermarketScreen(),
+                    ),
+                    ),
+                  ),
+              ),
+
+const SizedBox(width: 8),
               const SizedBox(width: 8),
               Expanded(child: _action(Icons.local_shipping_outlined, 'Schedule Pickup')),
               const SizedBox(width: 8),

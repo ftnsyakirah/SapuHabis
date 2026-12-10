@@ -11,7 +11,7 @@ CREATE TABLE users (
     contact_person  VARCHAR(150) NOT NULL,
     phone           VARCHAR(30)  NOT NULL,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-);
+); 
 
 CREATE TABLE organisations (
     id                  BIGSERIAL PRIMARY KEY,

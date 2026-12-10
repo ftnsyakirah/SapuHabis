@@ -255,43 +255,52 @@ class FoodCharityDashboard extends StatelessWidget {
 const SizedBox(height: 18),
 
             // Quick actions
-            Row(children: [
+            Row(
+              children: [
               Expanded(
                 child: _action(
                   Icons.add,
                   'Add Request',
                   primary: true,
                   onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MyRequestsScreen()),
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const MyRequestsScreen(),
+                    ),
                   ),
                 ),
               ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _action(
-                Icons.storefront_outlined,
-                'View Supermarket',
-                onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SupermarketScreen()),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _action(
-                Icons.local_shipping_outlined,
-                'Schedule Pickup',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SchedulePickupScreen()),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: _action(Icons.bar_chart, 'View Analytics')),
-            ]),
+              const SizedBox(width: 10),
+
+              Expanded(
+                child: _action(
+                  Icons.storefront_outlined,
+                  'View Supermarket',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SupermarketScreen(),
+                    ),
+                 ),
+      ),
+    ),
+    const SizedBox(width: 10),
+
+    Expanded(
+      child: _action(
+        Icons.local_shipping_outlined,
+        'Schedule Pickup',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const SchedulePickupScreen(),
+          ),
+        ),
+      ),
+    ),
+  ],
+),
+            
           ],
         ),
       ),

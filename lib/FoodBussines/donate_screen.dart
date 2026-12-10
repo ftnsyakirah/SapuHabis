@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../models.dart';
-import '../theme.dart';
-import '../widgets/app_scaffold.dart';
-import '../widgets/common.dart';
+
+import '../theme/app_colors.dart';
+import 'food_models.dart';
+import 'food_widgets.dart';
 
 class DonateScreen extends StatefulWidget {
   const DonateScreen({super.key});
@@ -14,9 +14,17 @@ class DonateScreen extends StatefulWidget {
 class _DonateScreenState extends State<DonateScreen> {
   final List<DonationRequest> _requests = List.of(donationRequests);
 
+  void _confirm(DonationRequest r) {
+    // TODO: save the donation to your backend
+    setState(() => _requests.remove(r));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${r.name} donation confirmed')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
+    return FoodScaffold(
       subtitle: 'Inventory · Donate',
       body: Column(
         children: [
@@ -25,8 +33,8 @@ class _DonateScreenState extends State<DonateScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 itemCount: _requests.length,
-                separatorBuilder: (_, __) =>
-                    const Divider(height: 1, color: kBorder),
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, color: AppColors.border),
                 itemBuilder: (_, i) {
                   final r = _requests[i];
                   return Padding(
@@ -39,18 +47,29 @@ class _DonateScreenState extends State<DonateScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(r.name,
-                                  style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: kText)),
+                              Text(
+                                r.name,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.dark,
+                                ),
+                              ),
                               const SizedBox(height: 2),
-                              Text('Request by: ${r.requestedBy}',
-                                  style: const TextStyle(
-                                      fontSize: 8, color: kGrey)),
-                              Text('quantity: ${r.quantity} packs',
-                                  style: const TextStyle(
-                                      fontSize: 8, color: kGrey)),
+                              Text(
+                                'Request by: ${r.requestedBy}',
+                                style: const TextStyle(
+                                  fontSize: 8,
+                                  color: AppColors.textGrey,
+                                ),
+                              ),
+                              Text(
+                                'quantity: ${r.quantity} packs',
+                                style: const TextStyle(
+                                  fontSize: 8,
+                                  color: AppColors.textGrey,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -58,14 +77,7 @@ class _DonateScreenState extends State<DonateScreen> {
                           label: 'Confirm donation',
                           height: 22,
                           fontSize: 9,
-                          onPressed: () {
-                            // TODO: save donation to backend
-                            setState(() => _requests.removeAt(i));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                  content: Text('${r.name} donation confirmed')),
-                            );
-                          },
+                          onPressed: () => _confirm(r),
                         ),
                       ],
                     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../widgets/sapu_logo.dart';
+import 'home_router.dart';
 
 class OrganisationHomeScreen extends StatefulWidget {
   final String organisationName;
@@ -95,7 +96,7 @@ class _OrganisationHomeScreenState extends State<OrganisationHomeScreen> {
             const SizedBox(width: 10),
             _CircleIconButton(
               icon: Icons.person_outline_rounded,
-              onTap: () {},
+              onTap: () => confirmLogout(context),
             ),
           ],
         ),
@@ -196,7 +197,7 @@ class _OrganisationHomeScreenState extends State<OrganisationHomeScreen> {
             width: 64,
             height: 64,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Icon(Icons.eco_outlined, size: 34, color: Colors.white),

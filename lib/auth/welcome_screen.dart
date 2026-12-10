@@ -109,7 +109,7 @@ class _HeroImage extends StatelessWidget {
             Image.asset(
               'assets/images/food.jpg',
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              errorBuilder: (_, _, _) => Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,

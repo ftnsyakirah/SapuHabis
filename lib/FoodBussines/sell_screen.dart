@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../models.dart';
-import '../theme.dart';
-import '../widgets/app_scaffold.dart';
-import '../widgets/common.dart';
+
+import '../theme/app_colors.dart';
+import 'food_models.dart';
+import 'food_widgets.dart';
 
 class SellScreen extends StatefulWidget {
   const SellScreen({super.key});
@@ -14,12 +14,12 @@ class SellScreen extends StatefulWidget {
 class _SellScreenState extends State<SellScreen> {
   static const _options = [5, 10, 15, 20, 25, 30, 40, 50];
 
-  // discount % per item (default 10%)
-  late final List<int> _discounts = List.filled(sellItems.length, 10);
+  // Discount % per item (default 10%).
+  final List<int> _discounts = List.filled(sellItems.length, 10);
 
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
+    return FoodScaffold(
       subtitle: 'Inventory · Sell',
       body: Column(
         children: [
@@ -28,8 +28,8 @@ class _SellScreenState extends State<SellScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 itemCount: sellItems.length,
-                separatorBuilder: (_, __) =>
-                    const Divider(height: 1, color: kBorder),
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, color: AppColors.border),
                 itemBuilder: (_, i) => _sellRow(i),
               ),
             ),
@@ -40,7 +40,7 @@ class _SellScreenState extends State<SellScreen> {
             height: 42,
             fontSize: 14,
             onPressed: () {
-              // TODO: generate report from sellItems + _discounts
+              // TODO: generate the report from sellItems + _discounts
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Report generated')),
               );
@@ -69,14 +69,22 @@ class _SellScreenState extends State<SellScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.name,
-                        style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: kText)),
+                    Text(
+                      item.name,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dark,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text(item.detail,
-                        style: const TextStyle(fontSize: 8, color: kGrey)),
+                    Text(
+                      item.detail,
+                      style: const TextStyle(
+                        fontSize: 8,
+                        color: AppColors.textGrey,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -89,7 +97,7 @@ class _SellScreenState extends State<SellScreen> {
             child: Text(
               'Original Price: RM ${item.price.toStringAsFixed(2)}  '
               'After discount: ${discounted.toStringAsFixed(2)}',
-              style: const TextStyle(fontSize: 8, color: kGrey),
+              style: const TextStyle(fontSize: 8, color: AppColors.textGrey),
             ),
           ),
         ],
@@ -101,24 +109,29 @@ class _SellScreenState extends State<SellScreen> {
     return Container(
       height: 22,
       decoration: BoxDecoration(
-        color: kGreen,
+        color: AppColors.green,
         borderRadius: BorderRadius.circular(11),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(11)),
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(11),
+            ),
             onTap: () {
-              // TODO: apply discount to this item
+              // TODO: apply the discount to this item (call your backend)
             },
             child: const Padding(
               padding: EdgeInsets.only(left: 10, right: 8),
-              child: Text('Add discount',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700)),
+              child: Text(
+                'Add discount',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
           Container(width: 1, height: 22, color: Colors.white54),
@@ -130,17 +143,23 @@ class _SellScreenState extends State<SellScreen> {
                 .map((p) => PopupMenuItem(value: p, child: Text('$p%')))
                 .toList(),
             child: Padding(
-              padding: const EdgeInsets.only(left: 6, right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${_discounts[i]}%',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700)),
-                  const Icon(Icons.keyboard_arrow_down,
-                      size: 12, color: Colors.white),
+                  Text(
+                    '${_discounts[i]}%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.keyboard_arrow_down,
+                    size: 12,
+                    color: Colors.white,
+                  ),
                 ],
               ),
             ),

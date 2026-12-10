@@ -22,6 +22,12 @@ class SapuLogo extends StatelessWidget {
             width: height,
             height: height,
             fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              width: height,
+              height: height,
+              color: AppColors.green,
+              child: Icon(Icons.eco, color: Colors.white, size: height * 0.6),
+            ),
           ),
         ),
         SizedBox(width: height * 0.22),

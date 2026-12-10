@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_footer.dart';
 import '../widgets/auth_page.dart';
@@ -9,6 +10,7 @@ import '../widgets/back_next_row.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/register_header.dart';
 import 'account_type.dart';
+import 'login_screen.dart';
 
 /// Step 3: upload documents. A row turns green with a check mark once its file is chosen.
 class DocumentsScreen extends StatefulWidget {
@@ -72,6 +74,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
 
     // TODO: send widget.orgData + the picked files (_files) to your backend.
+    AuthService.register(
+      Account(
+        email: widget.orgData['email'] ?? '',
+        password: widget.orgData['password'] ?? '',
+        type: widget.accountType,
+        name: widget.orgData['company_name'] ?? '',
+      ),
+    );
 
     showDialog<void>(
       context: context,
@@ -94,7 +104,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              Navigator.of(context).popUntil((route) => route.isFirst);
+              // Flow: Documents -> Login (Welcome stays at the bottom).
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      LoginScreen(initialEmail: widget.orgData['email']),
+                ),
+                (route) => route.isFirst,
+              );
             },
             child: const Text('OK'),
           ),

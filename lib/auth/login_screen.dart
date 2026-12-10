@@ -1,21 +1,27 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_page.dart';
 import '../widgets/sapu_logo.dart';
+import 'home_router.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Pre-fills the email (used after registration).
+  final String? initialEmail;
+  const LoginScreen({super.key, this.initialEmail});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _emailCtrl = TextEditingController();
+  late final TextEditingController _emailCtrl =
+      TextEditingController(text: widget.initialEmail);
   final _passCtrl = TextEditingController();
   bool _obscure = true;
 
@@ -27,10 +33,27 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _login() {
-    // TODO: connect to your backend / Firebase here.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Logging in as ${_emailCtrl.text.trim()}')),
-    );
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty || _passCtrl.text.isEmpty) {
+      _snack('Please enter your email and password');
+      return;
+    }
+
+    // TODO: replace AuthService with your backend / Firebase call.
+    final account = AuthService.login(email, _passCtrl.text);
+    if (account == null) {
+      _snack('Incorrect email or password');
+      return;
+    }
+
+    // Flow: Login -> FoodBusiness or Organisation? (decided by account type)
+    goToHome(context, account);
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -125,6 +148,15 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 4),
           PrimaryButton(label: 'Log in', onPressed: _login),
+          if (kDebugMode)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Demo (debug only): food@demo.com or charity@demo.com, '
+                'password demo1234',
+                style: TextStyle(fontSize: 10.5, color: AppColors.hint),
+              ),
+            ),
           const SizedBox(height: 18),
           const OrDivider(),
           const SizedBox(height: 18),

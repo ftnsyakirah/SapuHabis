@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
-import '../widgets/app_scaffold.dart';
-import '../widgets/common.dart';
-import 'sell_screen.dart';
-import 'donate_screen.dart';
 
+import '../theme/app_colors.dart';
+import 'donate_screen.dart';
+import 'food_widgets.dart';
+import 'sell_screen.dart';
+
+/// Home screen for FoodBusiness accounts: choose Sell or Donate.
 class InventoryScreen extends StatelessWidget {
   const InventoryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
+    return FoodScaffold(
       subtitle: 'Inventory',
       body: Column(
         children: [
@@ -20,17 +21,21 @@ class InventoryScreen extends StatelessWidget {
             fallbackIcon: Icons.shopping_cart_outlined,
             text: 'Put discount on\ninventory items.',
             buttonLabel: 'Sell',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SellScreen())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SellScreen()),
+            ),
           ),
           const SizedBox(height: 40),
           ActionCard(
             imagePath: 'assets/images/donate.jpg',
             fallbackIcon: Icons.volunteer_activism_outlined,
-            text: 'Donate invetory\nitems to charity\norganization.',
+            text: 'Donate inventory\nitems to charity\norganization.',
             buttonLabel: 'Donate',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const DonateScreen())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DonateScreen()),
+            ),
           ),
         ],
       ),
@@ -76,9 +81,13 @@ class ActionCard extends StatelessWidget {
                   child: Image.asset(
                     imagePath,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: kGreenLight,
-                      child: Icon(fallbackIcon, size: 40, color: kGreen),
+                    errorBuilder: (_, _, _) => Container(
+                      color: AppColors.softGreen,
+                      child: Icon(
+                        fallbackIcon,
+                        size: 40,
+                        color: AppColors.green,
+                      ),
                     ),
                   ),
                 ),
@@ -91,16 +100,21 @@ class ActionCard extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 14),
-                      child: Text(text,
-                          style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              height: 1.35)),
+                      child: Text(
+                        text,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                        ),
+                      ),
                     ),
                     SizedBox(
                       width: double.infinity,
                       child: GreenPillButton(
-                          label: buttonLabel, onPressed: onPressed),
+                        label: buttonLabel,
+                        onPressed: onPressed,
+                      ),
                     ),
                   ],
                 ),

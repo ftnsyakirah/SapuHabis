@@ -1,30 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../service/order_store.dart';
 import '../widgets/fc_common.dart';
-
-enum OrderStatus { pending, scheduled, completed, cancelled }
-
-class OrderEntry {
-  final String id;
-  final String item;
-  final String partner;
-  final int qty;
-  final double amount;
-  final DateTime pickup;
-  final String? code;
-  OrderStatus status;
-
-  OrderEntry({
-    required this.id,
-    required this.item,
-    required this.partner,
-    required this.qty,
-    required this.amount,
-    required this.pickup,
-    required this.status,
-    this.code,
-  });
-}
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -37,42 +14,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   static const _tabs = ['All', 'Pending', 'Scheduled', 'Completed', 'Cancelled'];
   int _tab = 0;
 
-  late final List<OrderEntry> _orders = [
-    OrderEntry(
-        id: 'SH-1042',
-        item: 'Sliced Bread',
-        partner: 'Tesco Skudai',
-        qty: 50,
-        amount: 125,
-        pickup: DateTime.now().add(const Duration(days: 1)),
-        status: OrderStatus.scheduled,
-        code: 'K7Q2'),
-    OrderEntry(
-        id: 'SH-1041',
-        item: 'Fresh Milk',
-        partner: 'AEON Tebrau',
-        qty: 30,
-        amount: 0,
-        pickup: DateTime.now().add(const Duration(days: 2)),
-        status: OrderStatus.pending),
-    OrderEntry(
-        id: 'SH-1037',
-        item: 'Potato',
-        partner: "Lotus's",
-        qty: 75,
-        amount: 210,
-        pickup: DateTime.now().subtract(const Duration(days: 3)),
-        status: OrderStatus.completed,
-        code: 'M3X9'),
-    OrderEntry(
-        id: 'SH-1030',
-        item: 'Egg',
-        partner: 'Jaya Grocer',
-        qty: 40,
-        amount: 96,
-        pickup: DateTime.now().subtract(const Duration(days: 6)),
-        status: OrderStatus.cancelled),
-  ];
+  List<OrderEntry> get _orders => OrderStore.instance.orders;
 
   List<OrderEntry> get _visible {
     if (_tab == 0) return _orders;
@@ -107,7 +49,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ],
       ),
     );
-    if (ok == true) setState(() => o.status = OrderStatus.cancelled);
+    if (ok == true) OrderStore.instance.cancel(o);
   }
 
   void _details(OrderEntry o) {
@@ -158,8 +100,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final list = _visible;
-    return Scaffold(
+    return AnimatedBuilder(
+      animation: OrderStore.instance,
+      builder: (context, _) {
+        final list = _visible;
+        return Scaffold(
       backgroundColor: fcCream,
       body: SafeArea(
         child: Column(children: [
@@ -184,6 +129,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
         ]),
       ),
+        );
+      },
     );
   }
 

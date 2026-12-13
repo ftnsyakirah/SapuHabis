@@ -4,6 +4,7 @@ import 'screen_myrequest.dart';
 import 'screen_supermarket.dart';
 import 'screen_pickup.dart';
 import 'screen_pickup_tracking.dart';
+import 'pickup_store.dart';
 
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
 // Use it from your existing app:
@@ -215,45 +216,60 @@ class FoodCharityDashboard extends StatelessWidget {
             const SizedBox(height: 18),
 
             // Active pickup
-            _title('Active Pickup'),
-            GestureDetector(
-              onTap: () => Navigator.push(
-                context,
-            MaterialPageRoute(
-              builder: (_) => const PickupTrackingScreen(
-              order: PickupOrder(
-                itemName: 'Potato',
-                itemMeta: '75 packs · AEON Tebrau',
-                image: 'assets/images/POTATO.jpg',
-                when: 'Tomorrow · 9:00 AM',
-                method: 'Self pickup',
-                stage: PickupStage.preparing,
+            // Active pickup (live, from the shared store)
+ListenableBuilder(
+  listenable: PickupStore.instance,
+  builder: (context, _) {
+    final active = PickupStore.instance.active;
+    if (active.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _title('Active Pickup'),
+      for (final p in active)
+        GestureDetector(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => PickupTrackingScreen(record: p)),
+          ),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: p.stage == PickupStage.ready
+                ? BoxDecoration(
+                    color: _fcMint,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.green, width: 1.5),
+                  )
+                : _box(14),
+            child: Row(children: [
+              Icon(
+                p.stage == PickupStage.ready
+                    ? Icons.notifications_active
+                    : Icons.local_shipping_outlined,
+                color: AppColors.green,
               ),
-             ),
-            ),
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: _box(14),
-              child: Row(children: [
-            const Icon(Icons.local_shipping_outlined, color: AppColors.green),
-      const SizedBox(width: 10),
-      const Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Supermarket is preparing your items',
-              style: TextStyle(
-                  fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
-          SizedBox(height: 2),
-          Text('Potato · AEON Tebrau',
-              style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
-        ]),
-      ),
-      const Icon(Icons.chevron_right, size: 18, color: AppColors.textGrey),
-    ]),
-  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.stage.headline,
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.dark)),
+                  const SizedBox(height: 2),
+                  Text('${p.itemName} · ${p.store}',
+                      style: const TextStyle(
+                          fontSize: 10, color: AppColors.textGrey)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, size: 18, color: AppColors.textGrey),
+            ]),
+          ),
+        ),
+      const SizedBox(height: 10),
+    ]);
+  },
 ),
-const SizedBox(height: 18),
-
+            
             // Quick actions
             Row(
               children: [

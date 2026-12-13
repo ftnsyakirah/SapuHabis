@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme/app_colors.dart';
+import 'pickup_store.dart';
 import 'screen_pickup_tracking.dart';
 
 // Same extra colours as screen_myrequest.dart.
@@ -16,15 +17,6 @@ class ApprovedRequest {
   final String? image; // asset path
   final IconData icon;
   const ApprovedRequest(this.name, this.meta, {this.image, this.icon = Icons.fastfood});
-}
-
-class _Pickup {
-  final ApprovedRequest request;
-  final String when, code;
-  const _Pickup(this.request, this.when, this.code);
-
-  /// Text stored inside the QR code (the supermarket scans this).
-  String get qrData => 'SAPUHABIS|$code|${request.name}|$when';
 }
 
 class _Picked {
@@ -66,12 +58,24 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   DateTime? _date;
   TimeOfDay? _time; // null = any time
   final _notes = TextEditingController();
-  final List<_Pickup> _upcoming = [];
+  // Pickups come from the shared store, so every screen sees the same data.
+  List<PickupRecord> get _upcoming => PickupStore.instance.active;
+
+  @override
+  void initState() {
+    super.initState();
+    PickupStore.instance.addListener(_onStoreChanged);
+  }
 
   @override
   void dispose() {
+    PickupStore.instance.removeListener(_onStoreChanged);
     _notes.dispose();
     super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
   }
 
   BoxDecoration _box(double r, {Color? border}) => BoxDecoration(
@@ -258,10 +262,14 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   void _confirm() {
     if (_request == null) return _snack('Please choose an item to collect');
     if (_date == null) return _snack('Please choose a pickup date');
-    final code = 'SH-${(DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0')}';
-    final pickup = _Pickup(widget.approved[_request!], _whenLabel, code);
+    final r = widget.approved[_request!];
+    final pickup = PickupStore.instance.add(
+      itemName: r.name,
+      itemMeta: r.meta,
+      image: r.image,
+      when: _whenLabel,
+    );
     setState(() {
-      _upcoming.insert(0, pickup);
       _request = null;
       _date = null;
       _time = null;
@@ -271,7 +279,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     _showQr(pickup, confirmed: true);
   }
 
-  void _showQr(_Pickup p, {bool confirmed = false}) {
+  void _showQr(PickupRecord p, {bool confirmed = false}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -314,7 +322,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.dark)),
             const SizedBox(height: 4),
-            Text('${p.request.name} · ${p.request.meta}',
+            Text('${p.itemName} · ${p.itemMeta}',
                 style: const TextStyle(fontSize: 11, color: AppColors.textGrey)),
             Text(p.when,
                 style: const TextStyle(fontSize: 11, color: AppColors.textGrey)),
@@ -349,21 +357,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     );
   }
 
-  void _track(_Pickup p) {
+  void _track(PickupRecord p) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => PickupTrackingScreen(
-          order: PickupOrder(
-            itemName: p.request.name,
-            itemMeta: p.request.meta,
-            image: p.request.image,
-            when: p.when,
-            code: p.code,
-            qrData: p.qrData,
-          ),
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => PickupTrackingScreen(record: p)),
     );
   }
 
@@ -644,28 +641,27 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         padding: const EdgeInsets.all(8),
         decoration: _box(14),
         child: Row(children: [
-          _thumbBox(p.request),
+          _thumbBox(ApprovedRequest(p.itemName, p.itemMeta, image: p.image)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(p.request.name,
+              Text(p.itemName,
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
               const SizedBox(height: 2),
               Text(p.when,
                   style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
-              Text(p.request.meta,
+              Text(p.itemMeta,
                   style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
               const SizedBox(height: 5),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.qr_code_2, size: 14, color: AppColors.green),
-                const SizedBox(width: 4),
-                Text(p.code,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration:
+                    BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(6)),
+                child: Text(p.stage.chip,
                     style: const TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.dark)),
-              ]),
+                        fontSize: 8, fontWeight: FontWeight.w700, color: AppColors.dark)),
+              ),
             ]),
           ),
           Column(mainAxisSize: MainAxisSize.min, children: [
@@ -682,7 +678,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             ),
             TextButton(
               onPressed: () {
-                setState(() => _upcoming.removeAt(i));
+                PickupStore.instance.remove(p);
                 _snack('Pickup cancelled');
               },
               child: const Text('Cancel',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme/app_colors.dart';
+import 'pickup_store.dart';
 
 // Same extra colours as the other FoodCharity screens.
 const _card = Color(0xFFFFFDF8);
@@ -9,38 +10,13 @@ const _line = Color(0xFFE4DCCB);
 const _mint = Color(0xFFE1ECD9);
 const _thumb = Color(0xFFF1E7D2);
 
-/// Stages of a pickup, in order.
-enum PickupStage { scheduled, preparing, ready, collected }
-
-class PickupOrder {
-  final String itemName, itemMeta, when, method, code, qrData;
-  final String? image;
-  final String address;
-  final PickupStage stage;
-
-  const PickupOrder({
-    required this.itemName,
-    required this.itemMeta,
-    required this.when,
-    this.method = 'Pickup',
-    this.code = '',
-    this.qrData = '',
-    this.image,
-    this.address = 'Collect at the store customer service counter',
-    this.stage = PickupStage.scheduled,
-  });
-
-  /// "75 packs · AEON Tebrau" -> "AEON Tebrau"
-  String get store => itemMeta.contains(' · ') ? itemMeta.split(' · ').last : itemMeta;
-}
-
 class PickupTrackingScreen extends StatefulWidget {
-  final PickupOrder order;
+  final PickupRecord record;
   final String foodBank;
 
   const PickupTrackingScreen({
     super.key,
-    required this.order,
+    required this.record,
     this.foodBank = 'Johor Food Bank',
   });
 
@@ -49,7 +25,30 @@ class PickupTrackingScreen extends StatefulWidget {
 }
 
 class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
-  late PickupStage _stage = widget.order.stage;
+  PickupStage get _stage => widget.record.stage;
+  late PickupStage _last = widget.record.stage;
+
+  @override
+  void initState() {
+    super.initState();
+    PickupStore.instance.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    PickupStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  // Runs whenever the shared pickup data changes (from any screen).
+  void _onStoreChanged() {
+    if (!mounted) return;
+    if (_last != PickupStage.ready && _stage == PickupStage.ready) {
+      _snack('Your items are ready for pickup!', icon: Icons.notifications_active);
+    }
+    _last = _stage;
+    setState(() {});
+  }
 
   BoxDecoration _box(double r) => BoxDecoration(
       color: _card,
@@ -100,10 +99,8 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
   // and the user gets a push notification (see the notes in the chat).
   void _simulateUpdate() {
     if (_stage.index >= PickupStage.ready.index) return;
-    setState(() => _stage = PickupStage.values[_stage.index + 1]);
-    if (_stage == PickupStage.ready) {
-      _snack('Your items are ready for pickup!', icon: Icons.notifications_active);
-    }
+    PickupStore.instance
+        .setStage(widget.record, PickupStage.values[_stage.index + 1]);
   }
 
   Future<void> _confirmCollected() async {
@@ -132,14 +129,14 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
       ),
     );
     if (ok == true && mounted) {
-      setState(() => _stage = PickupStage.collected);
+      PickupStore.instance.setStage(widget.record, PickupStage.collected);
       _snack('Thank you for helping reduce food waste!');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final o = widget.order;
+    final o = widget.record;
     final t = _text;
     return Scaffold(
       backgroundColor: AppColors.cream,

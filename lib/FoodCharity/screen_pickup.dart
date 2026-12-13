@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme/app_colors.dart';
 import 'screen_pickup_tracking.dart';
@@ -18,8 +20,17 @@ class ApprovedRequest {
 
 class _Pickup {
   final ApprovedRequest request;
-  final String when, method;
-  const _Pickup(this.request, this.when, this.method);
+  final String when, code;
+  const _Pickup(this.request, this.when, this.code);
+
+  /// Text stored inside the QR code (the supermarket scans this).
+  String get qrData => 'SAPUHABIS|$code|${request.name}|$when';
+}
+
+class _Picked {
+  final DateTime date;
+  final TimeOfDay? time;
+  const _Picked(this.date, this.time);
 }
 
 class SchedulePickupScreen extends StatefulWidget {
@@ -44,8 +55,6 @@ class SchedulePickupScreen extends StatefulWidget {
 
 class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   static const _tabs = ['Schedule', 'Upcoming'];
-  static const _slots = ['9:00 AM', '11:00 AM', '1:00 PM', '3:00 PM', '5:00 PM'];
-  static const _methods = ['Self pickup', 'Volunteer driver'];
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -54,14 +63,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
   int _tab = 0;
   int? _request; // selected approved request
-  int _day = 0;
-  int? _slot;
-  int _method = 0;
+  DateTime? _date;
+  TimeOfDay? _time; // null = any time
   final _notes = TextEditingController();
   final List<_Pickup> _upcoming = [];
-
-  late final List<DateTime> _dates = List.generate(
-      7, (i) => DateTime.now().add(Duration(days: i + 1))); // from tomorrow
 
   @override
   void dispose() {
@@ -74,8 +79,17 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       borderRadius: BorderRadius.circular(r),
       border: Border.all(color: border ?? _line, width: border != null ? 1.5 : 1));
 
-  String _label(DateTime d) =>
-      '${_days[d.weekday - 1]} ${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]}';
+  String _dateLabel(DateTime d) =>
+      '${_days[d.weekday - 1]} ${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
+
+  String _timeLabel(TimeOfDay t) {
+    final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    return '$h:${t.minute.toString().padLeft(2, '0')} ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
+  }
+
+  String get _whenLabel => _date == null
+      ? 'Choose date and time'
+      : '${_dateLabel(_date!)} · ${_time == null ? 'Any time' : _timeLabel(_time!)}';
 
   void _snack(String msg) {
     ScaffoldMessenger.of(context)
@@ -88,24 +102,251 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       ));
   }
 
+  // ---------- Date & Time picker sheet ----------
+
+  Future<void> _pickDateTime() async {
+    final now = DateTime.now();
+    final first = DateTime(now.year, now.month, now.day);
+    DateTime tempDate = _date ?? first;
+    TimeOfDay tempTime = _time ?? const TimeOfDay(hour: 9, minute: 0);
+    bool timeOn = _time != null;
+
+    final result = await showModalBottomSheet<_Picked>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cream,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final isToday = tempDate == first;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                // Cancel | title | Apply
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('Cancel',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textGrey)),
+                  ),
+                  const Text('Date & Time',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.dark)),
+                  TextButton(
+                    onPressed: () => Navigator.pop(
+                        sheetContext, _Picked(tempDate, timeOn ? tempTime : null)),
+                    child: const Text('Apply',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.green)),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: _box(16),
+                  child: Column(children: [
+                    // Date row + calendar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                      child: Row(children: [
+                        _iconBox(Icons.calendar_month, const Color(0xFFE5483C)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Date',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.dark)),
+                                Text(isToday ? 'Today' : _dateLabel(tempDate),
+                                    style: const TextStyle(
+                                        fontSize: 11, color: AppColors.green)),
+                              ]),
+                        ),
+                      ]),
+                    ),
+                    Theme(
+                      data: Theme.of(ctx).copyWith(
+                        colorScheme: const ColorScheme.light(
+                          primary: AppColors.green,
+                          onPrimary: Colors.white,
+                          onSurface: AppColors.dark,
+                        ),
+                      ),
+                      child: CalendarDatePicker(
+                        initialDate: tempDate,
+                        firstDate: first,
+                        lastDate: DateTime(now.year + 1, now.month, now.day),
+                        onDateChanged: (d) => setSheet(() => tempDate = d),
+                      ),
+                    ),
+                    const Divider(height: 1, color: _line),
+                    // Time row
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(children: [
+                        _iconBox(Icons.access_time_filled, const Color(0xFF2D7FF9)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Time',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.dark)),
+                                if (timeOn)
+                                  Text(_timeLabel(tempTime),
+                                      style: const TextStyle(
+                                          fontSize: 11, color: AppColors.green)),
+                              ]),
+                        ),
+                        Switch(
+                          value: timeOn,
+                          activeTrackColor: AppColors.green,
+                          onChanged: (v) => setSheet(() => timeOn = v),
+                        ),
+                      ]),
+                    ),
+                    if (timeOn)
+                      SizedBox(
+                        height: 150,
+                        child: CupertinoDatePicker(
+                          mode: CupertinoDatePickerMode.time,
+                          initialDateTime:
+                              DateTime(2000, 1, 1, tempTime.hour, tempTime.minute),
+                          onDateTimeChanged: (d) => setSheet(
+                              () => tempTime = TimeOfDay(hour: d.hour, minute: d.minute)),
+                        ),
+                      ),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _date = result.date;
+        _time = result.time;
+      });
+    }
+  }
+
+  Widget _iconBox(IconData icon, Color color) => Container(
+        width: 34,
+        height: 34,
+        decoration:
+            BoxDecoration(color: color, borderRadius: BorderRadius.circular(9)),
+        child: Icon(icon, size: 20, color: Colors.white),
+      );
+
+  // ---------- confirm + QR ----------
+
   void _confirm() {
     if (_request == null) return _snack('Please choose an item to collect');
-    if (_slot == null) return _snack('Please choose a pickup time');
+    if (_date == null) return _snack('Please choose a pickup date');
+    final code = 'SH-${(DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0')}';
+    final pickup = _Pickup(widget.approved[_request!], _whenLabel, code);
     setState(() {
-      _upcoming.insert(
-        0,
-        _Pickup(widget.approved[_request!],
-            '${_label(_dates[_day])} · ${_slots[_slot!]}', _methods[_method]),
-      );
+      _upcoming.insert(0, pickup);
       _request = null;
-      _slot = null;
-      _day = 0;
-      _method = 0;
+      _date = null;
+      _time = null;
       _notes.clear();
       _tab = 1;
     });
-    _snack('Pickup scheduled');
-    _track(_upcoming.first); // open the tracking page
+    _showQr(pickup, confirmed: true);
+  }
+
+  void _showQr(_Pickup p, {bool confirmed = false}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cream,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (confirmed)
+              const Icon(Icons.check_circle, size: 36, color: AppColors.green),
+            const SizedBox(height: 6),
+            Text(confirmed ? 'Pickup Confirmed' : 'Pickup QR Code',
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.dark)),
+            const SizedBox(height: 4),
+            const Text('Show this QR code at the supermarket counter.',
+                style: TextStyle(fontSize: 11, color: AppColors.textGrey)),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _line),
+              ),
+              child: QrImageView(
+                data: p.qrData,
+                version: QrVersions.auto,
+                size: 190,
+                backgroundColor: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(p.code,
+                style: const TextStyle(
+                    fontSize: 16,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.dark)),
+            const SizedBox(height: 4),
+            Text('${p.request.name} · ${p.request.meta}',
+                style: const TextStyle(fontSize: 11, color: AppColors.textGrey)),
+            Text(p.when,
+                style: const TextStyle(fontSize: 11, color: AppColors.textGrey)),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  _track(p);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  shape:
+                      RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Track Pickup',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(sheetContext),
+              child: const Text('Done',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700, color: AppColors.textGrey)),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   void _track(_Pickup p) {
@@ -118,12 +359,15 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             itemMeta: p.request.meta,
             image: p.request.image,
             when: p.when,
-            method: p.method,
+            code: p.code,
+            qrData: p.qrData,
           ),
         ),
       ),
     );
   }
+
+  // ---------- build ----------
 
   @override
   Widget build(BuildContext context) {
@@ -171,8 +415,6 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
           : null,
     );
   }
-
-  // ---------- header and tabs (same as My Requests) ----------
 
   Widget _header() => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -261,8 +503,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         child: r.image != null
             ? Image.asset(r.image!,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    Icon(r.icon, color: AppColors.dark))
+                errorBuilder: (_, __, ___) => Icon(r.icon, color: AppColors.dark))
             : Icon(r.icon, color: AppColors.dark),
       );
 
@@ -275,30 +516,32 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               style: TextStyle(fontSize: 11, color: AppColors.textGrey)),
         for (int i = 0; i < widget.approved.length; i++) _requestCard(i),
         const SizedBox(height: 14),
-        _sectionTitle('2. Pickup date'),
-        SizedBox(
-          height: 62,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _dates.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => _dateChip(i),
+        _sectionTitle('2. Pickup date & time'),
+        GestureDetector(
+          onTap: _pickDateTime,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            decoration: _box(14, border: _date != null ? AppColors.green : null),
+            child: Row(children: [
+              Expanded(
+                child: Text(_whenLabel,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _date == null ? AppColors.textGrey : AppColors.dark)),
+              ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                    color: _mint, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.calendar_month, color: AppColors.green),
+              ),
+            ]),
           ),
         ),
         const SizedBox(height: 14),
-        _sectionTitle('3. Pickup time'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (int i = 0; i < _slots.length; i++)
-            _choiceChip(_slots[i], _slot == i, () => setState(() => _slot = i)),
-        ]),
-        const SizedBox(height: 14),
-        _sectionTitle('4. How will you collect?'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (int i = 0; i < _methods.length; i++)
-            _choiceChip(_methods[i], _method == i, () => setState(() => _method = i)),
-        ]),
-        const SizedBox(height: 14),
-        _sectionTitle('Notes (optional)'),
+        _sectionTitle('3. Notes (optional)'),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: _box(12),
@@ -358,55 +601,6 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     );
   }
 
-  Widget _dateChip(int i) {
-    final d = _dates[i];
-    final selected = _day == i;
-    return GestureDetector(
-      onTap: () => setState(() => _day = i),
-      child: Container(
-        width: 54,
-        decoration: BoxDecoration(
-          color: selected ? AppColors.green : _card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? AppColors.green : _line),
-        ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(_days[d.weekday - 1],
-              style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: selected ? Colors.white : AppColors.textGrey)),
-          const SizedBox(height: 2),
-          Text('${d.day}',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : AppColors.dark)),
-          Text(_months[d.month - 1],
-              style: TextStyle(
-                  fontSize: 8, color: selected ? Colors.white : AppColors.textGrey)),
-        ]),
-      ),
-    );
-  }
-
-  Widget _choiceChip(String label, bool selected, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.green : _card,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? AppColors.green : _line),
-          ),
-          child: Text(label,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppColors.dark)),
-        ),
-      );
-
   // ---------- tab 2: upcoming ----------
 
   List<Widget> _upcomingTab() {
@@ -438,64 +632,68 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         ),
       ];
     }
-    return [
-      for (int i = 0; i < _upcoming.length; i++) _pickupCard(i),
-    ];
+    return [for (int i = 0; i < _upcoming.length; i++) _pickupCard(i)];
   }
 
   Widget _pickupCard(int i) {
     final p = _upcoming[i];
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(8),
-      decoration: _box(14),
-      child: Row(children: [
-        _thumbBox(p.request),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(p.request.name,
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
-            const SizedBox(height: 2),
-            Text(p.when,
-                style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
-            Text(p.request.meta,
-                style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
-            const SizedBox(height: 5),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration:
-                  BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(6)),
-              child: Text(p.method,
+    return GestureDetector(
+      onTap: () => _showQr(p), // tap the card to show its QR code again
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(8),
+        decoration: _box(14),
+        child: Row(children: [
+          _thumbBox(p.request),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.request.name,
                   style: const TextStyle(
-                      fontSize: 8, fontWeight: FontWeight.w700, color: AppColors.dark)),
+                      fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
+              const SizedBox(height: 2),
+              Text(p.when,
+                  style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
+              Text(p.request.meta,
+                  style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
+              const SizedBox(height: 5),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.qr_code_2, size: 14, color: AppColors.green),
+                const SizedBox(width: 4),
+                Text(p.code,
+                    style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.dark)),
+              ]),
+            ]),
+          ),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            ElevatedButton(
+              onPressed: () => _track(p),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.green,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Track',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+            ),
+            TextButton(
+              onPressed: () {
+                setState(() => _upcoming.removeAt(i));
+                _snack('Pickup cancelled');
+              },
+              child: const Text('Cancel',
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB3402D))),
             ),
           ]),
-        ),
-        Column(mainAxisSize: MainAxisSize.min, children: [
-          ElevatedButton(
-            onPressed: () => _track(p),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.green,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Track',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-          ),
-          TextButton(
-            onPressed: () {
-              setState(() => _upcoming.removeAt(i));
-              _snack('Pickup cancelled');
-            },
-            child: const Text('Cancel',
-                style: TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB3402D))),
-          ),
         ]),
-      ]),
+      ),
     );
   }
 }

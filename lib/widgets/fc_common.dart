@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
+// Shared pieces for the Food Charity screens (Orders, Inventory, Favourite, More).
+// Colours and the box style match the values already used in screen_dashboard.dart.
+
 const Color fcCream = Color(0xFFFDF6E9);
 const Color fcCard = Color(0xFFFFFDF8);
 const Color fcLine = Color(0xFFE4DCCB);
 const Color fcMint = Color(0xFFE1ECD9);
+
+final ValueNotifier<int> fcShellTab = ValueNotifier<int>(0);
 
 BoxDecoration fcBox(double radius) => BoxDecoration(
       color: fcCard,

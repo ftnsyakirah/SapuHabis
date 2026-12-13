@@ -170,37 +170,35 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
                   decoration: BoxDecoration(
                       color: _card, borderRadius: BorderRadius.circular(16)),
                   child: Column(children: [
-                    const Text('Your Pickup No:',
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textGrey)),
-                    const SizedBox(height: 8),
-                    Text(o.code.isEmpty ? '-' : o.code,
-                        style: const TextStyle(
-                            fontSize: 30,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.green)),
                     if (o.qrData.isNotEmpty && _stage != PickupStage.collected) ...[
-                      const SizedBox(height: 14),
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: _line),
                         ),
                         child: QrImageView(
                           data: o.qrData,
                           version: QrVersions.auto,
-                          size: 130,
+                          size: 200,
                           backgroundColor: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      const Text('Show this QR at the counter',
-                          style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
+                      const SizedBox(height: 10),
+                      const Text('Show this QR code at the counter',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textGrey)),
+                    ] else ...[
+                      const Icon(Icons.check_circle, size: 64, color: AppColors.green),
+                      const SizedBox(height: 8),
+                      const Text('Items collected',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textGrey)),
                     ],
                   ]),
                 ),
@@ -224,7 +222,6 @@ class _PickupTrackingScreenState extends State<PickupTrackingScreen> {
 
             _row('Receiver name:', widget.foodBank),
             _row('Your order from:', o.store),
-            _row('Your pickup ID:', o.code.isEmpty ? '-' : o.code),
             const SizedBox(height: 14),
 
             const Text('Items:',

@@ -92,6 +92,7 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
+
 class _HeroImage extends StatelessWidget {
   const _HeroImage();
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/fc_common.dart';
 
 import '../theme/app_colors.dart';
 import 'screen_myrequest.dart';
@@ -125,7 +126,9 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
               selectedFontSize: 10,
               unselectedFontSize: 10,
               onTap: (i) {
-                if (i == 0) Navigator.of(context).maybePop(); // back to dashboard
+                // Tell the main screen which tab to show, then go back to it.
+                fcShellTab.value = i;
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
               items: const [
                 BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Dashboard'),

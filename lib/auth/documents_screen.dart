@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth_footer.dart';
 import '../widgets/auth_page.dart';
@@ -28,11 +30,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   static const _maxBytes = 5 * 1024 * 1024; // 5 MB
 
   late final List<DocSpec> _docs = widget.accountType.config.documents;
-  late final List<PlatformFile?> _files = List<PlatformFile?>.filled(
-    _docs.length,
-    null,
-  );
+  late final List<PlatformFile?> _files =
+      List<PlatformFile?>.filled(_docs.length, null);
   bool _confirmed = false;
+  bool _submitting = false;
 
   void _snack(String message) {
     if (!mounted) return;
@@ -61,7 +62,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (_files.any((f) => f == null)) {
       _snack('Please upload all the required documents.');
       return;
@@ -71,25 +72,41 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       return;
     }
 
-    // TODO: send widget.orgData + the picked files (_files) to your backend.
+    setState(() => _submitting = true);
+    try {
+      await ApiService.register(
+        accountType: widget.accountType,
+        orgData: widget.orgData,
+        docs: _docs,
+        files: _files,
+      );
+      if (!mounted) return;
+      await _showSuccess();
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } on TimeoutException {
+      _snack('The server took too long to respond. Please try again.');
+    } catch (_) {
+      _snack('Could not reach the server. Check your internet and try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
-    showDialog<void>(
+  Future<void> _showSuccess() {
+    return showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.cream,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Submitted for verification',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: AppColors.dark,
-          ),
-        ),
+        title: const Text('Submitted for verification',
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.dark)),
         content: const Text(
-          "Thanks! We'll review your details and documents, then let you know by email.",
-        ),
+            "Thanks! We'll review your details and documents, then let you know by email."),
         actions: [
           TextButton(
             onPressed: () {
@@ -113,10 +130,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           const SizedBox(height: 12),
           const SectionLabel('Upload required documents'),
           const SizedBox(height: 8),
-          const Text(
-            'PDF, JPG or PNG, up to 5 MB each.',
-            style: TextStyle(fontSize: 11.5, color: AppColors.textGrey),
-          ),
+          const Text('PDF, JPG or PNG, up to 5 MB each.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textGrey)),
           const SizedBox(height: 14),
           ...List.generate(_docs.length, (i) {
             return Padding(
@@ -141,8 +156,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   activeColor: AppColors.green,
                   side: const BorderSide(color: AppColors.textGrey, width: 1.5),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+                      borderRadius: BorderRadius.circular(4)),
                 ),
                 const Expanded(
                   child: Padding(
@@ -150,10 +164,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     child: Text(
                       "I confirm these details and documents are accurate, and I'm authorised to register this organisation",
                       style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.35,
-                        color: AppColors.dark,
-                      ),
+                          fontSize: 12.5, height: 1.35, color: AppColors.dark),
                     ),
                   ),
                 ),
@@ -161,7 +172,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          BackNextRow(nextLabel: 'Submit for verification', onNext: _submit),
+          BackNextRow(
+            nextLabel: _submitting ? 'Submitting...' : 'Submit for verification',
+            onNext: _submitting ? null : _submit,
+          ),
           const SizedBox(height: 16),
           const AuthFooter(),
         ],
@@ -202,32 +216,21 @@ class _DocumentTile extends StatelessWidget {
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: done
-                  ? const Icon(
-                      Icons.check_circle,
-                      key: ValueKey('done'),
-                      size: 26,
-                      color: AppColors.green,
-                    )
-                  : const Icon(
-                      Icons.insert_drive_file_outlined,
-                      key: ValueKey('todo'),
-                      size: 26,
-                      color: AppColors.dark,
-                    ),
+                  ? const Icon(Icons.check_circle,
+                      key: ValueKey('done'), size: 26, color: AppColors.green)
+                  : const Icon(Icons.insert_drive_file_outlined,
+                      key: ValueKey('todo'), size: 26, color: AppColors.dark),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    spec.title,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.dark,
-                    ),
-                  ),
+                  Text(spec.title,
+                      style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.dark)),
                   const SizedBox(height: 3),
                   Text(
                     done ? file!.name : spec.helper,
@@ -250,21 +253,14 @@ class _DocumentTile extends StatelessWidget {
                 backgroundColor: Colors.white,
                 foregroundColor: AppColors.dark,
                 side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                    borderRadius: BorderRadius.circular(12)),
               ),
-              child: Text(
-                done ? 'Change' : 'Choose file',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: Text(done ? 'Change' : 'Choose file',
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w600)),
             ),
           ],
         ),

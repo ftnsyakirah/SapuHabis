@@ -14,7 +14,7 @@ REQUIRED_DOCS = {
         "ssm_certificate",
         "business_licence",
         "owner_id",
-        "halal_certificate",
+        "halal_certificate", 
     ],
     "charity": [
         "registration_certificate",

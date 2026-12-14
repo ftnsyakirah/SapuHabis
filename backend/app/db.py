@@ -13,3 +13,4 @@ pool = ConnectionPool(
     kwargs={"row_factory": dict_row},
     open=False,
 )
+

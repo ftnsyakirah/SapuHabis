@@ -11,7 +11,7 @@ def save_registration(data: dict, docs: list[dict]) -> dict:
     password_hash = hash_password(data["password"])
     saved_paths: list[Path] = []
 
-    try:
+    try: 
         with pool.connection() as conn:
             user_id = conn.execute(
                 """

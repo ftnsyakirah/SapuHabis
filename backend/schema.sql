@@ -12,7 +12,7 @@ CREATE TABLE users (
     phone           VARCHAR(30)  NOT NULL,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 ); 
-
+ 
 CREATE TABLE organisations (
     id                  BIGSERIAL PRIMARY KEY,
     user_id             BIGINT       NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,

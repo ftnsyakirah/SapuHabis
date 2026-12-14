@@ -182,6 +182,29 @@ class FoodCharityDashboard extends StatelessWidget {
                 style: TextStyle(fontSize: 11, color: _fcMuted)),
             const SizedBox(height: 14),
 
+            // Search bar. Tapping it opens the catalog (search, filters, buy).
+            GestureDetector(
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OrganisationHomeScreen()),
+              ),
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: _box(14),
+                child: const Row(children: [
+                  Icon(Icons.search, size: 20, color: _fcMuted),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Search surplus food',
+                        style: TextStyle(fontSize: 12, color: _fcMuted)),
+                  ),
+                  Icon(Icons.tune_rounded, size: 20, color: _fcGreenDark),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 14),
+
             // Stats
             Row(children: [
               Expanded(child: _stat(totalItems, 'Total Items')),
@@ -329,16 +352,6 @@ ListenableBuilder(
     ),
   ],
 ),
-            const SizedBox(height: 10),
-            // Opens the catalog: search, filters and paying for surplus items.
-            _action(
-              Icons.search,
-              'Browse Catalog',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const OrganisationHomeScreen()),
-              ),
-            ),
             
           ],
         ),

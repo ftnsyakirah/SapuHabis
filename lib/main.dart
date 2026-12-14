@@ -1,51 +1,63 @@
 import 'package:flutter/material.dart';
+import '../FoodCharity/screen_dashboard.dart';
+import '../theme/app_colors.dart';
+import '../widgets/fc_common.dart';
+import 'favourite_screen.dart';
+import 'inventory_screen.dart';
+import 'more_screen.dart';
+import 'orders_screen.dart';
 
-import 'auth/welcome_screen.dart';
-import 'screens/main_shell.dart';
-import 'theme/app_colors.dart';
-
-/// Set to true to open the dashboard directly while you are designing it.
-/// Set back to false so the app starts at the welcome screen again.
-const bool kPreviewFoodCharityDashboard = true;
-
-void main() {
-  runApp(const SapuHabisApp());
-}
-
-class SapuHabisApp extends StatelessWidget {
-  const SapuHabisApp({super.key});
-
-  static const String foodCharityDashboardRoute = '/foodcharity-dashboard';
+/// The main screen with the bottom tabs. The selected tab lives in
+/// [fcShellTab], so any screen can switch it, then pop back to here.
+class MainShell extends StatelessWidget {
+  const MainShell({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'SapuHabis!',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: AppColors.cream,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.green),
+    return ValueListenableBuilder<int>(
+      valueListenable: fcShellTab,
+      builder: (context, index, _) => Scaffold(
+        body: IndexedStack(
+          index: index,
+          children: const [
+            FoodCharityDashboard(showBottomNav: false),
+            OrdersScreen(),
+            InventoryScreen(),
+            FavouriteScreen(),
+            MoreScreen(),
+          ],
+        ),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: index,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: fcCard,
+          selectedItemColor: AppColors.dark,
+          unselectedItemColor: AppColors.textGrey,
+          selectedFontSize: 10,
+          unselectedFontSize: 10,
+          onTap: (i) => fcShellTab.value = i,
+          items: const [
+            BottomNavigationBarItem(
+                icon: Icon(Icons.home_outlined),
+                activeIcon: Icon(Icons.home),
+                label: 'Dashboard'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.assignment_outlined),
+                activeIcon: Icon(Icons.assignment),
+                label: 'Orders'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.shopping_cart_outlined),
+                activeIcon: Icon(Icons.shopping_cart),
+                label: 'Inventory'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.favorite_border),
+                activeIcon: Icon(Icons.favorite),
+                label: 'Favourite'),
+            BottomNavigationBarItem(
+                icon: Icon(Icons.more_horiz), label: 'More'),
+          ],
+        ),
       ),
-      // Stops very large / very small system font sizes from breaking layouts.
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(
-            textScaler: mq.textScaler.clamp(
-              minScaleFactor: 0.9,
-              maxScaleFactor: 1.25,
-            ),
-          ),
-          child: child!,
-        );
-      },
-      home: kPreviewFoodCharityDashboard
-          ? const MainShell()
-          : const WelcomeScreen(),
-      routes: {
-        foodCharityDashboardRoute: (_) => const MainShell(),
-      },
     );
   }
 }

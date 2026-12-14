@@ -5,7 +5,6 @@ from .config import settings
 from .db import pool
 from .security import hash_password
 
-
 def save_registration(data: dict, docs: list[dict]) -> dict:
     """Insert user + organisation + documents in ONE database transaction.
     If anything fails, the database rolls back and saved files are deleted."""

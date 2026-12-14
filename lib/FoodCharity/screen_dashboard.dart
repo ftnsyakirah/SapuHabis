@@ -5,6 +5,7 @@ import 'screen_supermarket.dart';
 import 'screen_pickup.dart';
 import 'screen_pickup_tracking.dart';
 import 'pickup_store.dart';
+import '../screens/organisation_home_screen.dart';
 
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
 // Use it from your existing app:
@@ -316,6 +317,16 @@ ListenableBuilder(
     ),
   ],
 ),
+            const SizedBox(height: 10),
+            // Opens the catalog: search, filters and paying for surplus items.
+            _action(
+              Icons.search,
+              'Browse Catalog',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const OrganisationHomeScreen()),
+              ),
+            ),
             
           ],
         ),

@@ -18,7 +18,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _emailCtrl = TextEditingController();
+  late final TextEditingController _emailCtrl =
+      TextEditingController(text: widget.initialEmail);
   final _passCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;

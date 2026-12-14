@@ -4,7 +4,9 @@ import '../theme/app_colors.dart';
 
 class BackNextRow extends StatelessWidget {
   final String nextLabel;
-  final VoidCallback onNext;
+
+  /// Pass null to disable the button (e.g. while sending to the server).
+  final VoidCallback? onNext;
   final VoidCallback? onBack;
   const BackNextRow({
     super.key,
@@ -49,6 +51,8 @@ class BackNextRow extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.green,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFF8FB9A2),
+                disabledForegroundColor: Colors.white,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 shape: shape,

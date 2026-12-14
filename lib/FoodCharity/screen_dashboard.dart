@@ -98,6 +98,16 @@ class FoodCharityDashboard extends StatelessWidget {
         ]),
       );
 
+  
+  String _monthLabel() {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  final now = DateTime.now();
+  return '${months[now.month - 1]} ${now.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -120,20 +130,20 @@ class FoodCharityDashboard extends StatelessWidget {
               ),
               Row(children: [
                 Container(
-  width: 34,
-  height: 34,
-  decoration: BoxDecoration(
-    borderRadius: BorderRadius.circular(10),
-    border: Border.all(color: _fcLine),
-  ),
-  child: ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: Image.asset(
-      'assets/images/logo.jpg',
-      fit: BoxFit.cover,
-    ),
-  ),
-),
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _fcLine),
+                  ),
+                  child: ClipRRect(
+                   borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/images/logo.jpg',
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   const Text('SapuHabis!',
@@ -148,6 +158,8 @@ class FoodCharityDashboard extends StatelessWidget {
             ]),
             const SizedBox(height: 18),
 
+            
+
             // Title
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               const Text('Dashboard',
@@ -158,12 +170,12 @@ class FoodCharityDashboard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: _box(10),
-                child: const Text('Oct 2025 📅',
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: _fcGreenDark)),
-              ),
+                child: Text('${_monthLabel()} 📅',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: _fcGreenDark)),
+                ),
             ]),
             const SizedBox(height: 4),
             const Text('Manage your surplus inventory and make a bigger impact.',

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../service/order_store.dart';
 import '../theme/app_colors.dart';
+import '../widgets/fc_common.dart';
 
 // Colours that are not in AppColors yet.
 const _card = Color(0xFFFFFDF8);
@@ -26,14 +28,6 @@ class _CartEntry {
   final Donation donation;
   int qty;
   _CartEntry(this.donation, {this.qty = 1});
-}
-
-class _Record {
-  final Donation donation;
-  final int qty;
-  final String date;
-  final String status; // Pending / Approved / Completed / Rejected
-  const _Record(this.donation, this.qty, this.date, this.status);
 }
 
 class MyRequestsScreen extends StatefulWidget {
@@ -88,62 +82,6 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   int _tab = 0;
   final List<_CartEntry> _cart = [];
 
-  // Sample history so the tab is not empty. Replace with your database later.
-  final List<_Record> _history = [
-  const _Record(
-    Donation(
-      'Request 1',
-      'Potato · 2 lots',
-      '',
-      image: 'assets/images/POTATO.jpg',
-    ),
-    2,
-    '08 Oct 2025',
-    'Approved',
-  ),
-
-  const _Record(
-    Donation(
-      'Request 2',
-      'Bread · 1 lot',
-      '',
-      image: 'assets/images/Bread.jpg',
-    ),
-    1,
-    '05 Oct 2025',
-    'Completed',
-  ),
-
-  const _Record(
-    Donation(
-      'Request 3',
-      'Egg · 1 lot',
-      '',
-      image: 'assets/images/eggs_gredC.jpg',
-    ),
-    1,
-    '01 Oct 2025',
-    'Rejected',
-  ),
-
-  const _Record(
-    Donation(
-      'Request 4',
-      'Milk · 3 lots',
-      '',
-      image: 'assets/images/food.jpg',
-    ),
-    3,
-    '10 Oct 2025',
-    'Pending',
-  ),
-];
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
-
   BoxDecoration _box(double r) => BoxDecoration(
       color: _card,
       borderRadius: BorderRadius.circular(r),
@@ -152,11 +90,6 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   bool _inCart(Donation d) => _cart.any((e) => e.donation.name == d.name);
 
   int get _cartCount => _cart.fold(0, (sum, e) => sum + e.qty);
-
-  String _today() {
-    final n = DateTime.now();
-    return '${n.day.toString().padLeft(2, '0')} ${_months[n.month - 1]} ${n.year}';
-  }
 
   void _snack(String msg) {
     ScaffoldMessenger.of(context)
@@ -176,19 +109,34 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
 
   void _submit() {
     if (_cart.isEmpty) return;
-    final date = _today();
+    // Each cart line becomes one order in the shared list, so it also shows
+    // on the Orders screen. Cancel it there and History updates too.
+    for (final e in _cart) {
+      final meta = e.donation.meta;
+      OrderStore.instance.request(
+        item: e.donation.name,
+        partner: meta.contains(' · ') ? meta.split(' · ').last : 'Partner store',
+        qty: e.qty,
+        sourceKey: '${e.donation.name}|$meta',
+      );
+    }
     setState(() {
-      for (final e in _cart.reversed) {
-        _history.insert(0, _Record(e.donation, e.qty, date, 'Pending'));
-      }
       _cart.clear();
       _tab = 2;
     });
-    _snack('Request submitted');
+    _snack('Request submitted. See it in Orders.');
   }
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild when the shared orders change (for example a cancel on Orders).
+    return AnimatedBuilder(
+      animation: OrderStore.instance,
+      builder: (context, _) => _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.cream,
       body: SafeArea(
@@ -222,7 +170,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
               selectedFontSize: 10,
               unselectedFontSize: 10,
               onTap: (i) {
-                if (i == 0) Navigator.of(context).maybePop(); // back to dashboard
+                // Tell the main screen which tab to show, then go back to it.
+                fcShellTab.value = i;
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
               items: const [
                 BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Dashboard'),
@@ -535,46 +485,52 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   // ---------- tab 3: history ----------
 
   List<Widget> _historyTab() {
-    if (_history.isEmpty) {
+    final orders = OrderStore.instance.orders;
+    if (orders.isEmpty) {
       return [
         _emptyState(Icons.history, 'No requests yet',
             'Your submitted requests will appear here.'),
       ];
     }
-    return [for (final r in _history) _historyCard(r)];
+    return [for (final o in orders) _historyCard(o)];
   }
 
-  Widget _historyCard(_Record r) {
-    final colors = switch (r.status) {
-      'Pending' => (const Color(0xFFFBE3A6), const Color(0xFF8A5D00)),
-      'Approved' => (_mint, AppColors.green),
-      'Rejected' => (const Color(0xFFF8DCD5), const Color(0xFFB3402D)),
-      _ => (const Color(0xFFDDE8F3), const Color(0xFF2D5A8A)), // Completed
+  Widget _historyCard(OrderEntry o) {
+    final (label, bg, fg) = switch (o.status) {
+      OrderStatus.pending => ('Pending', const Color(0xFFFBE3A6), const Color(0xFF8A5D00)),
+      OrderStatus.scheduled => ('Scheduled', _mint, AppColors.green),
+      OrderStatus.completed => ('Completed', const Color(0xFFDDE8F3), const Color(0xFF2D5A8A)),
+      OrderStatus.cancelled => ('Cancelled', const Color(0xFFF8DCD5), const Color(0xFFB3402D)),
     };
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(10),
       decoration: _box(14),
       child: Row(children: [
-        _thumbBox(r.donation),
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: _thumb, borderRadius: BorderRadius.circular(10)),
+          child: const Icon(Icons.fastfood, size: 20, color: AppColors.dark),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.donation.name,
+            Text(o.item,
                 style: const TextStyle(
                     fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
             const SizedBox(height: 2),
-            Text(r.donation.meta,
+            Text(o.partner,
                 style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
-            Text('Qty ${r.qty} · ${r.date}',
+            Text('Qty ${o.qty} · ${o.id} · ${fcDate(o.pickup)}',
                 style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
           ]),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(color: colors.$1, borderRadius: BorderRadius.circular(8)),
-          child: Text(r.status,
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.$2)),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+          child: Text(label,
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
         ),
       ]),
     );

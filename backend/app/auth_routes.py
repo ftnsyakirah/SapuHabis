@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from psycopg import errors
-from pydantic import BaseModel
+from pydantic import BaseModel 
 
 from .db import pool
 from .security import create_access_token, verify_password

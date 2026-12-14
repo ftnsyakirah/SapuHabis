@@ -30,7 +30,17 @@ class SapuHabisApp extends StatelessWidget {
               maxScaleFactor: 1.25,
             ),
           ),
-          child: child!,
+          // On Chrome / tablets / desktop, keep every screen phone-width and
+          // centred instead of stretching across the whole window.
+          child: ColoredBox(
+            color: const Color(0xFFEFE8D6),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: ClipRect(child: child!),
+              ),
+            ),
+          ),
         );
       },
       home: const WelcomeScreen(),

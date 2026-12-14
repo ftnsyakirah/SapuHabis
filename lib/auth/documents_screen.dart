@@ -11,6 +11,7 @@ import '../widgets/back_next_row.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/register_header.dart';
 import 'account_type.dart';
+import 'login_screen.dart';
 
 /// Step 3: upload documents. A row turns green with a check mark once its file is chosen.
 class DocumentsScreen extends StatefulWidget {
@@ -111,7 +112,14 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              Navigator.of(context).popUntil((route) => route.isFirst);
+              // Flow: Documents -> Login (Welcome stays at the bottom).
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      LoginScreen(initialEmail: widget.orgData['email']),
+                ),
+                (route) => route.isFirst,
+              );
             },
             child: const Text('OK'),
           ),

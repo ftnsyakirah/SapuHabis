@@ -10,4 +10,5 @@ class AppColors {
   static const textGrey = Color(0xFF6B6B63);
   static const hint = Color(0xFF9A9A92);
   static const softGreen = Color(0xFFDDEFD9);
+  static const card = Color(0xFFFFFBF2);
 }

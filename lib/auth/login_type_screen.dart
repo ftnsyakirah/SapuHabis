@@ -36,6 +36,7 @@ class _LoginTypeScreenState extends State<LoginTypeScreen> {
     );
   }
 
+
   @override
   Widget build(BuildContext context) {
     return AuthPage(

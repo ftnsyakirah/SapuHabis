@@ -28,6 +28,7 @@ class DocSpec {
   const DocSpec(this.key, this.title, this.helper);
 }
 
+
 class AccountConfig {
   final List<FieldSpec> orgFields;
   final List<DocSpec> documents;

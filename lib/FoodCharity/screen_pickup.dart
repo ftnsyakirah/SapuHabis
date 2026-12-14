@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode;
 import 'package:flutter/material.dart';
+import '../widgets/fc_common.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme/app_colors.dart';
@@ -399,7 +400,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               selectedFontSize: 10,
               unselectedFontSize: 10,
               onTap: (i) {
-                if (i == 0) Navigator.of(context).maybePop(); // back to dashboard
+                // Tell the main screen which tab to show, then go back to it.
+                fcShellTab.value = i;
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
               items: const [
                 BottomNavigationBarItem(icon: Icon(Icons.home_outlined), label: 'Dashboard'),

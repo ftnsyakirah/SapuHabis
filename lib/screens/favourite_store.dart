@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'catalog_api.dart';
+import '../service/catalog_api.dart';
 
 /// Shared list of saved listings. Inventory and Favourite both use it, so a
 /// heart tapped on one screen shows on the other straight away.

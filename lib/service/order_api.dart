@@ -56,6 +56,9 @@ class Order {
   final DateTime holdExpiresAt;
   final DateTime? paidAt;
 
+  /// When the shop confirmed it received the order. Null while it is still waiting.
+  final DateTime? acceptedAt;
+
   const Order({
     required this.id,
     required this.status,
@@ -68,11 +71,15 @@ class Order {
     required this.pickupCode,
     required this.holdExpiresAt,
     required this.paidAt,
+    this.acceptedAt,
   });
 
   bool get isPending => status == 'pending';
   bool get isPaid => status == 'paid';
   bool get isFree => amount == 0;
+
+  /// Paid (or free) and the shop has confirmed it.
+  bool get isAccepted => acceptedAt != null;
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
         id: j['id'] as String,
@@ -88,6 +95,9 @@ class Order {
         paidAt: j['paid_at'] == null
             ? null
             : DateTime.parse(j['paid_at'] as String).toLocal(),
+        acceptedAt: j['accepted_at'] == null
+            ? null
+            : DateTime.parse(j['accepted_at'] as String).toLocal(),
       );
 }
 

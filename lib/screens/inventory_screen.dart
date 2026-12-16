@@ -44,6 +44,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   void initState() {
     super.initState();
     _api = CatalogService(baseUrl: kApiBaseUrl);
+    fcInventoryRefresh.addListener(_load);
     _scroll.addListener(() {
       if (_scroll.hasClients &&
           _scroll.position.pixels >= _scroll.position.maxScrollExtent - 250) {
@@ -56,6 +57,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   @override
   void dispose() {
+   fcInventoryRefresh.removeListener(_load);
     _debounce?.cancel();
     _searchCtrl.dispose();
     _scroll.dispose();

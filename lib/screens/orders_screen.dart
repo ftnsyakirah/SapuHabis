@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../FoodCharity/request_repository.dart' show kApiBaseUrl;
 import '../theme/app_colors.dart';
 import '../service/order_store.dart';
 import '../widgets/fc_common.dart';
@@ -13,6 +16,24 @@ class OrdersScreen extends StatefulWidget {
 class _OrdersScreenState extends State<OrdersScreen> {
   static const _tabs = ['All', 'Pending', 'Scheduled', 'Completed', 'Cancelled'];
   int _tab = 0;
+  Timer? _sync;
+
+  @override
+  void initState() {
+    super.initState();
+    // Check with the server every 15 seconds whether a shop has confirmed an
+    // order. It does nothing when no order is waiting.
+    _refresh();
+    _sync = Timer.periodic(const Duration(seconds: 15), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _sync?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() => OrderStore.instance.syncWithServer(kApiBaseUrl);
 
   List<OrderEntry> get _orders => OrderStore.instance.orders;
 
@@ -120,11 +141,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ? const FcEmptyState(
                     icon: Icons.assignment_outlined,
                     message: 'No orders here yet.')
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
-                    itemCount: list.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => _card(list[i]),
+                : RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, i) => _card(list[i]),
+                    ),
                   ),
           ),
         ]),
@@ -174,7 +199,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.dark)),
           ]),
-          if (o.status == OrderStatus.pending)
+          if (o.waitingForShop)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Paid. Waiting for the shop to confirm.',
+                  style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
+            )
+          else if (o.status == OrderStatus.pending && o.canCancel)
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(

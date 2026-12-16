@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../FoodCharity/request_repository.dart' show kApiBaseUrl;
 import '../service/catalog_api.dart';
-import '../service/favourite_store.dart';
+import 'favourite_store.dart';
 import '../service/order_api.dart' show Order;
 import '../service/order_store.dart';
 import '../theme/app_colors.dart';

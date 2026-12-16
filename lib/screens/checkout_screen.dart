@@ -11,9 +11,13 @@ class CheckoutScreen extends StatefulWidget {
   final CatalogItem item;
   final String baseUrl;
 
+  /// How many to start with (for example the quantity chosen in the cart).
+  final int initialQuantity;
+
   const CheckoutScreen({
     super.key,
     required this.item,
+    this.initialQuantity = 1,
     this.baseUrl = 'http://10.0.2.2:8000',
   });
 
@@ -42,6 +46,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     _orders = OrderService(baseUrl: widget.baseUrl);
+    _quantity = widget.initialQuantity.clamp(1, _maxQuantity).toInt();
     WidgetsBinding.instance.addObserver(this);
   }
 

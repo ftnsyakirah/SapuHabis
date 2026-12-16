@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'order_api.dart' show Order;
+import 'order_api.dart' show Order, OrderApiException, OrderService;
 
 /// One shared list of orders, read by both the Orders tab and the
 /// History / Cart tabs of My Requests, so they always show the same thing.
@@ -28,6 +28,13 @@ class OrderEntry {
   final String? apiId;
 
   OrderStatus status;
+
+  /// Orders paid or reserved through the server cannot be cancelled in the app
+  /// yet (that needs refunds), so only local requests can be cancelled here.
+  bool get canCancel => apiId == null;
+
+  /// Paid, and still waiting for the shop to confirm.
+  bool get waitingForShop => apiId != null && status == OrderStatus.pending;
 
   OrderEntry({
     required this.id,
@@ -131,12 +138,14 @@ class OrderStore extends ChangeNotifier {
   }
 
   void cancel(OrderEntry entry) {
-    if (entry.status == OrderStatus.completed) return;
+    if (entry.status == OrderStatus.completed || !entry.canCancel) return;
     entry.status = OrderStatus.cancelled;
     notifyListeners();
   }
 
   /// Adds an order that was paid (or reserved free) through the server checkout.
+  /// It starts as Pending. It becomes Scheduled once the shop confirms it
+  /// (see [syncWithServer]).
   void addPaidOrder(Order order) {
     if (!order.isPaid) return;
     if (_orders.any((o) => o.apiId == order.id)) return;
@@ -149,11 +158,45 @@ class OrderStore extends ChangeNotifier {
         qty: order.quantity,
         amount: order.amount,
         pickup: order.listing.pickupEnd ?? DateTime.now().add(const Duration(days: 1)),
-        status: OrderStatus.scheduled,
+        status: order.isAccepted ? OrderStatus.scheduled : OrderStatus.pending,
         code: order.pickupCode,
         apiId: order.id,
       ),
     );
     notifyListeners();
+  }
+
+  bool _syncing = false;
+
+  /// Asks the server about every order that is still waiting for its shop.
+  /// Pending orders the shop has confirmed become Scheduled. Safe to call often.
+  Future<void> syncWithServer(String baseUrl) async {
+    if (_syncing) return;
+    final waiting = _orders.where((o) => o.waitingForShop).toList();
+    if (waiting.isEmpty) return;
+    _syncing = true;
+    final service = OrderService(baseUrl: baseUrl);
+    var changed = false;
+    try {
+      for (final o in waiting) {
+        try {
+          final latest = await service.getOrder(o.apiId!);
+          if (latest.isPaid && latest.isAccepted) {
+            o.status = OrderStatus.scheduled;
+            changed = true;
+          } else if (const ['cancelled', 'expired', 'failed', 'refunded']
+              .contains(latest.status)) {
+            o.status = OrderStatus.cancelled;
+            changed = true;
+          }
+        } on OrderApiException {
+          // Server unreachable: leave it as it is and try again next time.
+        }
+      }
+    } finally {
+      service.dispose();
+      _syncing = false;
+    }
+    if (changed) notifyListeners();
   }
 }

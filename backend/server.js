@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const catalog = require('./catalog');
 const orders = require('./orders');
@@ -48,15 +49,30 @@ function createApp({
   gateway = gatewayFromEnv(),
   publicBaseUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 8000}`,
   holdMinutes = Number(process.env.ORDER_HOLD_MINUTES || 30), 
+  shopKey = process.env.SHOP_API_KEY || '',
 } = {}) {
   const db = new DatabaseSync(dbPath);
   db.function('haversine', { deterministic: true }, catalog.haversineKm);
   db.exec(catalog.SCHEMA);
   db.exec(orders.ORDER_SCHEMA);
+  orders.migrateOrderSchema(db);
   if (seed) seedDemoDataIfEmpty(db, now());
 
-  const ctx = { db, gateway, now, holdMinutes, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
+  const ctx = { db, gateway, now, holdMinutes, shopKey, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
   const corsOrigin = process.env.CORS_ORIGIN || '*';
+
+  // Shops prove who they are with a shared key in the X-Shop-Key header.
+  // This is a stop-gap until shops have their own logins.
+  const requireShopKey = (req) => {
+    if (!shopKey) {
+      throw new orders.OrderError(503, 'shop_api_not_configured', 'Set SHOP_API_KEY on the server to enable shop actions');
+    }
+    const given = Buffer.from(String(req.headers['x-shop-key'] || ''));
+    const want = Buffer.from(shopKey);
+    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
+      throw new orders.OrderError(401, 'invalid_shop_key', 'Missing or wrong shop key');
+    }
+  };
 
   const handler = async (req, res) => {
     const send = (status, body, contentType = 'application/json; charset=utf-8') => {
@@ -74,7 +90,7 @@ function createApp({
         res.writeHead(204, {
           'Access-Control-Allow-Origin': corsOrigin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, X-Shop-Key',
         });
         return res.end();
       }
@@ -102,6 +118,11 @@ function createApp({
         }
         const cancel = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)\/cancel$/);
         if (cancel) return send(200, await orders.cancelOrder(ctx, cancel[1]));
+        const accept = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)\/accept$/);
+        if (accept) {
+          requireShopKey(req);
+          return send(200, orders.acceptOrder(ctx, accept[1]));
+        }
         return send(404, { error: 'not_found' });
       }
 
@@ -112,6 +133,17 @@ function createApp({
       if (path === '/payment/success' || path === '/payment/cancel') {
         const kind = path.endsWith('success') ? 'success' : 'cancel';
         return send(200, resultPage(kind, url.searchParams.get('order_id')), 'text/html; charset=utf-8');
+      }
+
+      if (path === '/api/shop/orders') {
+        requireShopKey(req);
+        const bid = url.searchParams.get('business_id');
+        return send(200, {
+          orders: orders.listShopOrders(ctx, {
+            status: url.searchParams.get('status') || undefined,
+            businessId: bid === null ? undefined : Number(bid),
+          }),
+        });
       }
 
       const order = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)$/);
@@ -165,8 +197,5 @@ if (require.main === module) {
     console.log(`SapuHabis API listening on http://0.0.0.0:${port}`);
   });
 }
-
-module.exports = { createApp };
-
 
 module.exports = { createApp };

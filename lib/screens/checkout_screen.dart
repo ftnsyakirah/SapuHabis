@@ -84,21 +84,31 @@ class _CheckoutScreenState extends State<CheckoutScreen> with WidgetsBindingObse
       });
       await _openPaymentPage();
       _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
-    } on OrderApiException catch (e) {
+        } on OrderApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _error = e.message;
         _stage = _Stage.form;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not reach the server. Please try again.';
+        _stage = _Stage.form;
+      });
     }
   }
 
-  Future<void> _openPaymentPage() async {
+    Future<void> _openPaymentPage() async {
     final url = _order?.checkoutUrl;
     if (url == null) return;
-    final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      setState(() => _error = 'Could not open the payment page.');
+    try {
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        setState(() => _error = 'Could not open the payment page.');
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open the payment page.');
     }
   }
 
@@ -112,6 +122,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> with WidgetsBindingObse
       if (!latest.isPending) {
         _poll?.cancel();
         setState(() => _stage = _Stage.done);
+      } else if (DateTime.now().isAfter(latest.holdExpiresAt)) {
+        _poll?.cancel();
+        await _cancel();
       }
     } on OrderApiException {
     }
@@ -135,47 +148,85 @@ class _CheckoutScreenState extends State<CheckoutScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.cream,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context, _order),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: const Icon(Icons.arrow_back_rounded, size: 20, color: AppColors.dark),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'Checkout',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.dark,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              _buildSummary(),
-              const SizedBox(height: 20),
-              if (_stage == _Stage.form || _stage == _Stage.creating) ..._buildForm(),
-              if (_stage == _Stage.waiting) ..._buildWaiting(),
-              if (_stage == _Stage.done) ..._buildResult(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_stage != _Stage.waiting) {
+          Navigator.pop(context, _order);
+          return;
+        }
+        final leave = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Cancel this order?'),
+            content: const Text(
+                'Your payment is not finished. Leaving will release the item.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('Stay')),
+              TextButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Cancel order')),
             ],
+          ),
+        );
+        if (leave == true) {
+          await _cancel();
+          if (mounted) Navigator.pop(context, null);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.cream,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () {
+                        if (_stage == _Stage.waiting) {
+                          Navigator.maybePop(context); // shows the cancel dialog
+                        } else {
+                          Navigator.pop(context, _order); // returns the order
+                        }
+                      },
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: const Icon(Icons.arrow_back_rounded,
+                            size: 20, color: AppColors.dark),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Checkout',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                _buildSummary(),
+                const SizedBox(height: 20),
+                if (_stage == _Stage.form || _stage == _Stage.creating)
+                  ..._buildForm(),
+                if (_stage == _Stage.waiting) ..._buildWaiting(),
+                if (_stage == _Stage.done) ..._buildResult(),
+              ],
+            ),
           ),
         ),
       ),

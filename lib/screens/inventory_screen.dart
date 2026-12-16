@@ -81,6 +81,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final id = ++_requestId;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
     });
     try {
@@ -102,6 +103,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       if (!mounted || id != _requestId) return;
       setState(() {
         _error = e.message;
+        _loading = false;
+      });
+    } catch (_) {                          
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _error = 'Something went wrong';
         _loading = false;
       });
     }

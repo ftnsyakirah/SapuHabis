@@ -25,6 +25,7 @@ class FavouriteScreen extends StatelessWidget {
       OrderStore.instance.addPaidOrder(order);
       fcShellTab.value = 1; // jump to Orders
     }
+    fcInventoryRefresh.value++;  
   }
 
   Future<void> _confirmClear(BuildContext context) async {

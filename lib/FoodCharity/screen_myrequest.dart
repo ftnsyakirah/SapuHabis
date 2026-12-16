@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../screens/checkout_screen.dart';
+import '../service/catalog_api.dart';
+import '../service/order_api.dart' show Order, OrderApiException, OrderService;
 import '../service/order_store.dart';
 import '../theme/app_colors.dart';
 import '../widgets/fc_common.dart';
+import 'request_repository.dart' show kApiBaseUrl;
 
 // Colours that are not in AppColors yet.
 const _card = Color(0xFFFFFDF8);
@@ -20,8 +24,39 @@ class Donation {
   final String name, meta, date;
   final String? image; // asset path, e.g. 'assets/images/bread.png'
   final IconData icon; // shown when image is null
+
+  /// Set for items that come from the server catalog. Those can be paid for and
+  /// are tracked as real orders. Items without it are demo items.
+  final CatalogItem? catalogItem;
+
   const Donation(this.name, this.meta, this.date,
-      {this.image, this.icon = Icons.fastfood});
+      {this.image, this.icon = Icons.fastfood, this.catalogItem});
+
+  factory Donation.fromCatalog(CatalogItem i) => Donation(
+        i.title,
+        '${i.quantityLeft} left · ${i.business.name}',
+        i.expiryLabel,
+        catalogItem: i,
+      );
+
+  bool get isLive => catalogItem != null;
+
+  /// Demo items and donations are free. Everything else must be paid first.
+  bool get isFree {
+    final c = catalogItem;
+    return c == null || c.isDonation || c.price == 0;
+  }
+
+  double get unitPrice => isFree ? 0 : catalogItem!.price;
+
+  /// The most that can be ordered at once (the server allows up to 10 per order).
+  int get maxQty {
+    final c = catalogItem;
+    if (c == null) return 9999;
+    return c.quantityLeft < 1 ? 1 : (c.quantityLeft > 10 ? 10 : c.quantityLeft);
+  }
+
+  String get priceLabel => isFree ? 'Free' : 'RM ${unitPrice.toStringAsFixed(2)}';
 }
 
 class _CartEntry {
@@ -81,13 +116,41 @@ class MyRequestsScreen extends StatefulWidget {
 class _MyRequestsScreenState extends State<MyRequestsScreen> {
   int _tab = 0;
   final List<_CartEntry> _cart = [];
+  bool _submitting = false;
+
+  // Real items from the shops, loaded from the server. Empty if it is unreachable.
+  List<Donation> _live = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLive();
+  }
+
+  Future<void> _loadLive() async {
+    final api = CatalogService(baseUrl: kApiBaseUrl);
+    try {
+      final page = await api.search(pageSize: 20);
+      if (!mounted) return;
+      setState(() => _live = [
+            for (final i in page.items)
+              if (!i.isSoldOut) Donation.fromCatalog(i),
+          ]);
+    } catch (_) {
+      // Offline or server not running: the demo items still work.
+    } finally {
+      api.dispose();
+    }
+  }
 
   BoxDecoration _box(double r) => BoxDecoration(
       color: _card,
       borderRadius: BorderRadius.circular(r),
       border: Border.all(color: _line));
 
-  bool _inCart(Donation d) => _cart.any((e) => e.donation.name == d.name);
+  bool _inCart(Donation d) => _cart.any((e) => d.isLive
+      ? e.donation.catalogItem?.id == d.catalogItem!.id
+      : e.donation.name == d.name);
 
   int get _cartCount => _cart.fold(0, (sum, e) => sum + e.qty);
 
@@ -107,24 +170,85 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
     _snack('${d.name} added to cart');
   }
 
-  void _submit() {
-    if (_cart.isEmpty) return;
-    // Each cart line becomes one order in the shared list, so it also shows
-    // on the Orders screen. Cancel it there and History updates too.
-    for (final e in _cart) {
-      final meta = e.donation.meta;
-      OrderStore.instance.request(
-        item: e.donation.name,
-        partner: meta.contains(' · ') ? meta.split(' · ').last : 'Partner store',
-        qty: e.qty,
-        sourceKey: '${e.donation.name}|$meta',
-      );
+  /// Total still to pay for the paid items in the cart.
+  double get _cartTotal =>
+      _cart.fold(0.0, (sum, e) => sum + e.donation.unitPrice * e.qty);
+
+  Future<Order?> _reserveFree(Donation d, int qty) async {
+    final service = OrderService(baseUrl: kApiBaseUrl);
+    try {
+      return await service.createOrder(listingId: d.catalogItem!.id, quantity: qty);
+    } on OrderApiException catch (e) {
+      if (mounted) _snack(e.message);
+      return null;
+    } finally {
+      service.dispose();
     }
+  }
+
+  /// Free items are reserved straight away. Paid items go through checkout
+  /// first. An order only reaches Orders and History (as Pending) after it is
+  /// paid. The shop then confirms it, and it becomes Scheduled.
+  Future<void> _submit() async {
+    if (_cart.isEmpty || _submitting) return;
+    setState(() => _submitting = true);
+    var placed = 0;
+    var stopped = false;
+
+    for (final e in List<_CartEntry>.from(_cart)) {
+      final d = e.donation;
+
+      if (!d.isLive) {
+        // Demo item: no shop behind it, so it is only recorded here.
+        final meta = d.meta;
+        OrderStore.instance.request(
+          item: d.name,
+          partner: meta.contains(' · ') ? meta.split(' · ').last : 'Partner store',
+          qty: e.qty,
+          sourceKey: '${d.name}|$meta',
+        );
+        if (mounted) setState(() => _cart.remove(e));
+        placed++;
+        continue;
+      }
+
+      final Order? order;
+      if (d.isFree) {
+        order = await _reserveFree(d, e.qty);
+      } else {
+        order = await Navigator.of(context).push<Order?>(
+          MaterialPageRoute(
+            builder: (_) => CheckoutScreen(
+              item: d.catalogItem!,
+              baseUrl: kApiBaseUrl,
+              initialQuantity: e.qty,
+            ),
+          ),
+        );
+      }
+      if (!mounted) return;
+
+      if (order != null && order.isPaid) {
+        OrderStore.instance.addPaidOrder(order);
+        setState(() => _cart.remove(e));
+        placed++;
+      } else {
+        stopped = true; // not paid: this item and the rest stay in the cart
+        break;
+      }
+    }
+
     setState(() {
-      _cart.clear();
-      _tab = 2;
+      _submitting = false;
+      if (placed > 0 && !stopped) _tab = 2;
     });
-    _snack('Request submitted. See it in Orders.');
+    if (stopped) {
+      _snack(placed > 0
+          ? '$placed placed. The rest are still in your cart (not paid).'
+          : 'Not paid, so nothing was requested. Your items are still in the cart.');
+    } else if (placed > 0) {
+      _snack('Request submitted. The shop will confirm it in Orders.');
+    }
   }
 
   @override
@@ -294,6 +418,17 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
         ]),
         const SizedBox(height: 8),
         for (final d in widget.donations) _donationCard(d),
+        if (_live.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('Live from the shops',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
+          const SizedBox(height: 2),
+          const Text('Free items are reserved straight away. Paid items are paid first.',
+              style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
+          const SizedBox(height: 8),
+          for (final d in _live) _donationCard(d),
+        ],
       ];
 
   Widget _needTile(NeedItem n) {
@@ -362,6 +497,15 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
             if (d.date.isNotEmpty)
               Text(d.date,
                   style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
+            if (d.isLive)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(d.priceLabel,
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: d.isFree ? AppColors.green : AppColors.dark)),
+              ),
           ]),
         ),
         ElevatedButton(
@@ -413,18 +557,42 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                   fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.dark)),
         ]),
       ),
+      if (_cartTotal > 0) ...[
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: _box(14),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const Text('To pay now',
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dark)),
+            Text('RM ${_cartTotal.toStringAsFixed(2)}',
+                style: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.dark)),
+          ]),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+            'Each paid item is paid one at a time. Your request is only placed after payment.',
+            style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
+      ],
       const SizedBox(height: 14),
       SizedBox(
         height: 46,
         child: ElevatedButton(
-          onPressed: _submit,
+          onPressed: _submitting ? null : _submit,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.green,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
-          child: const Text('Submit Request',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          child: _submitting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+              : Text(_cartTotal > 0 ? 'Pay & Submit Request' : 'Submit Request',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
         ),
       ),
     ];
@@ -447,6 +615,13 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
             const SizedBox(height: 2),
             Text(e.donation.meta,
                 style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
+            if (e.donation.isLive)
+              Text(
+                  e.donation.isFree
+                      ? 'Free'
+                      : '${e.donation.priceLabel} each · RM ${(e.donation.unitPrice * e.qty).toStringAsFixed(2)}',
+                  style: const TextStyle(
+                      fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.dark)),
             const SizedBox(height: 6),
             Row(children: [
               _qtyButton(Icons.remove, () {
@@ -458,7 +633,13 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                     style: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.dark)),
               ),
-              _qtyButton(Icons.add, () => setState(() => e.qty++)),
+              _qtyButton(Icons.add, () {
+                if (e.qty < e.donation.maxQty) {
+                  setState(() => e.qty++);
+                } else {
+                  _snack('That is the most you can order at once.');
+                }
+              }),
             ]),
           ]),
         ),
@@ -524,6 +705,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                 style: const TextStyle(fontSize: 10, color: AppColors.textGrey)),
             Text('Qty ${o.qty} · ${o.id} · ${fcDate(o.pickup)}',
                 style: const TextStyle(fontSize: 9, color: AppColors.textGrey)),
+            if (o.waitingForShop)
+              const Text('Paid · waiting for the shop to confirm',
+                  style: TextStyle(fontSize: 9, color: AppColors.textGrey)),
           ]),
         ),
         Container(

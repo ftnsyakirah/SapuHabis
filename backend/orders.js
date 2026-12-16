@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS orders (
   hold_expires_at    TEXT NOT NULL,
   created_at         TEXT NOT NULL,
   paid_at            TEXT,
+  accepted_at        TEXT,               -- set when the shop confirms it has received the order
   updated_at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status_hold ON orders(status, hold_expires_at);
@@ -37,6 +38,12 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   received_at TEXT NOT NULL
 );
 `;
+
+/** Adds columns introduced after the first release to a database that already exists. */
+function migrateOrderSchema(db) {
+  const cols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+  if (!cols.includes('accepted_at')) db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT');
+}
 
 class OrderError extends Error {
   constructor(status, code, message, details) {
@@ -88,6 +95,10 @@ function orderView(row) {
     hold_expires_at: row.hold_expires_at,
     created_at: row.created_at,
     paid_at: row.paid_at,
+    accepted_at: row.accepted_at || null,
+    // Only meaningful once paid: awaiting_shop -> accepted. The app shows
+    // these as Pending and Scheduled.
+    shop_status: row.status === 'paid' ? (row.accepted_at ? 'accepted' : 'awaiting_shop') : null,
   };
 }
 
@@ -270,6 +281,47 @@ async function getOrder(ctx, id) {
   return orderView(row);
 }
 
+/** The shop confirms it has received a paid (or free) order. Safe to call twice. */
+function acceptOrder(ctx, id) {
+  const row = loadOrder(ctx.db, id);
+  if (!row) throw new OrderError(404, 'order_not_found', 'Order not found');
+  if (row.status !== 'paid') {
+    throw new OrderError(409, 'not_paid', 'Only paid or free orders can be accepted');
+  }
+  const now = toIso(ctx.now());
+  ctx.db
+    .prepare(
+      "UPDATE orders SET accepted_at = :now, updated_at = :now WHERE id = :id AND status = 'paid' AND accepted_at IS NULL",
+    )
+    .run({ now, id });
+  return orderView(loadOrder(ctx.db, id));
+}
+
+/** Orders a shop needs to act on. `status` is awaiting_shop (default) or accepted. */
+function listShopOrders(ctx, { status = 'awaiting_shop', businessId } = {}) {
+  if (!['awaiting_shop', 'accepted'].includes(status)) {
+    throw new OrderError(400, 'invalid_query', 'status must be awaiting_shop or accepted');
+  }
+  if (businessId !== undefined && (!Number.isInteger(businessId) || businessId < 1)) {
+    throw new OrderError(400, 'invalid_query', 'business_id must be a whole number');
+  }
+  const rows = ctx.db
+    .prepare(
+      `SELECT o.*, l.title AS listing_title, l.pickup_start, l.pickup_end, b.name AS business_name
+       FROM orders o
+       JOIN listings l ON l.id = o.listing_id
+       JOIN businesses b ON b.id = l.business_id
+       WHERE o.status = 'paid'
+         AND (o.accepted_at IS NOT NULL) = :accepted
+         AND (:bid IS NULL OR b.id = :bid)
+       ORDER BY o.paid_at ASC
+       LIMIT 100`,
+    )
+    .all({ accepted: status === 'accepted' ? 1 : 0, bid: businessId ?? null });
+  // The pickup code is for the buyer to show at the counter, so it is not listed here.
+  return rows.map((r) => ({ ...orderView(r), pickup_code: null }));
+}
+
 async function cancelOrder(ctx, id) {
   const row = loadOrder(ctx.db, id);
   if (!row) throw new OrderError(404, 'order_not_found', 'Order not found');
@@ -395,11 +447,14 @@ async function handleWebhookEvent(ctx, event) {
 
 module.exports = {
   ORDER_SCHEMA,
+  migrateOrderSchema,
   MAX_QUANTITY_PER_ORDER,
   OrderError,
   createOrder,
   getOrder,
   cancelOrder,
+  acceptOrder,
+  listShopOrders,
   expireStaleOrders,
   handleWebhookEvent,
 };

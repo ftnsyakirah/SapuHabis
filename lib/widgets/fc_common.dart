@@ -11,6 +11,7 @@ const Color fcLine = Color(0xFFE4DCCB);
 const Color fcMint = Color(0xFFE1ECD9);
 
 final ValueNotifier<int> fcShellTab = ValueNotifier<int>(0);
+final ValueNotifier<int> fcInventoryRefresh = ValueNotifier<int>(0);
 
 BoxDecoration fcBox(double radius) => BoxDecoration(
       color: fcCard,

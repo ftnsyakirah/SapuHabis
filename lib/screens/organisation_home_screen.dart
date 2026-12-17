@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../service/catalog_api.dart';
+import '../service/order_api.dart' show Order;
+import '../service/order_store.dart';
 import '../theme/app_colors.dart';
+import '../widgets/fc_common.dart';
 import '../widgets/sapu_logo.dart';
+import 'checkout_screen.dart';
 
 class OrganisationHomeScreen extends StatefulWidget {
   final String organisationName;
@@ -46,7 +50,6 @@ class _OrganisationHomeScreenState extends State<OrganisationHomeScreen> {
   bool _loadingMore = false;
   String? _error;
   int _requestId = 0;
-  int _tab = 0;
 
   bool get _hasLocation => widget.userLat != null && widget.userLng != null;
 
@@ -555,11 +558,7 @@ class _OrganisationHomeScreenState extends State<OrganisationHomeScreen> {
             return _ListingCard(
               item: _items[i],
               urgentColor: _urgent,
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Open ${_items[i].title}')),
-                );
-              },
+              onTap: () => _openCheckout(_items[i]),
             );
           },
         ),
@@ -567,51 +566,47 @@ class _OrganisationHomeScreenState extends State<OrganisationHomeScreen> {
     ];
   }
 
+  /// Opens the payment (or free reservation) page for one listing.
+  Future<void> _openCheckout(CatalogItem item) async {
+    final order = await Navigator.of(context).push<Order?>(
+      MaterialPageRoute(
+        builder: (_) => CheckoutScreen(item: item, baseUrl: widget.baseUrl),
+      ),
+    );
+    if (!mounted) return;
+    if (order != null && order.isPaid) {
+      OrderStore.instance.addPaidOrder(order); // shows on the Orders tab
+    }
+    _loadFirstPage(); // stock changed, refresh
+  }
+
+  /// Same tabs as the main screen: pick the tab there, then go back to it.
   Widget _buildBottomNav() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: BottomNavigationBar(
-          currentIndex: _tab,
-          onTap: (i) {
-            if (i == 0) {
-              setState(() => _tab = 0);
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Coming soon')),
-              );
-            }
-          },
-          backgroundColor: Colors.white,
-          elevation: 0,
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: AppColors.green,
-          unselectedItemColor: AppColors.textGrey,
-          selectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-          unselectedLabelStyle: const TextStyle(fontSize: 11),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined),
-              activeIcon: Icon(Icons.receipt_long),
-              label: 'Requests',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
-        ),
-      ),
+    return BottomNavigationBar(
+      currentIndex: 0,
+      type: BottomNavigationBarType.fixed,
+      backgroundColor: fcCard,
+      selectedItemColor: AppColors.dark,
+      unselectedItemColor: AppColors.textGrey,
+      selectedFontSize: 10,
+      unselectedFontSize: 10,
+      onTap: (i) {
+        fcShellTab.value = i;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      },
+      items: const [
+        BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home),
+            label: 'Dashboard'),
+        BottomNavigationBarItem(
+            icon: Icon(Icons.assignment_outlined), label: 'Orders'),
+        BottomNavigationBarItem(
+            icon: Icon(Icons.shopping_cart_outlined), label: 'Inventory'),
+        BottomNavigationBarItem(
+            icon: Icon(Icons.favorite_border), label: 'Favourite'),
+        BottomNavigationBarItem(icon: Icon(Icons.more_horiz), label: 'More'),
+      ],
     );
   }
 }

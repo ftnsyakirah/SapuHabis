@@ -224,7 +224,6 @@ class CatalogPage {
 class CatalogFacet {
   final String name;
   final int count;
-
   const CatalogFacet({required this.name, required this.count});
 
   factory CatalogFacet.fromJson(Map<String, dynamic> j) =>
@@ -261,8 +260,6 @@ class CatalogFacets {
 
 class CatalogApiException implements Exception {
   final int? statusCode;
-  final String message;
-  final List<String> details;
 
   const CatalogApiException(this.message,
       {this.statusCode, this.details = const []});
@@ -297,7 +294,6 @@ class CatalogService {
       if (hasLocation) 'lat': '$lat',
       if (hasLocation) 'lng': '$lng',
     };
-
     if (!hasLocation) {
       if (params['sort'] == CatalogSort.nearest.apiValue) {
         params['sort'] = CatalogSort.nearestExpiry.apiValue;

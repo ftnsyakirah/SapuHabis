@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../auth/login_screen.dart';
+import '../auth/login_type_screen.dart';
 import '../theme/app_colors.dart';
-import '../widgets/app_buttons.dart';
+import 'app_buttons.dart';
 
 /// "or continue with Google" + "Already have an account? Log in"
 class AuthFooter extends StatelessWidget {
@@ -23,7 +23,7 @@ class AuthFooter extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: AppColors.textGrey)),
             GestureDetector(
               onTap: () => Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                MaterialPageRoute(builder: (_) => const LoginTypeScreen()),
                 (route) => route.isFirst,
               ),
               child: const Text('Log in',

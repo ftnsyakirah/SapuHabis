@@ -68,7 +68,6 @@ class _CartEntry {
 class MyRequestsScreen extends StatefulWidget {
   final String subtitle;
   final List<NeedItem> needs;
-  final List<Donation> donations;
   final bool showBottomNav;
 
   const MyRequestsScreen({
@@ -81,32 +80,6 @@ class MyRequestsScreen extends StatefulWidget {
       NeedItem(Icons.bakery_dining_outlined, 'Bread', 'Medium'),
       NeedItem(Icons.inventory_2_outlined, 'Rice', 'Low'),
     ],
-    this.donations = const [
-  Donation(
-    'Sliced Bread',
-    '50 packs · Tesco Skudai',
-    '12 Oct 2025',
-    image: 'assets/images/Bread.jpg',
-  ),
-  Donation(
-    'Fresh Milk',
-    '30 bottles · Lotus\'s',
-    '11 Oct 2025',
-    image: 'assets/images/food.jpg',
-  ),
-  Donation(
-    'Potato',
-    '75 packs · AEON Tebrau',
-    '14 Oct 2025',
-    image: 'assets/images/POTATO.jpg',
-  ),
-  Donation(
-    'Egg',
-    '40 packs · Jaya Grocer',
-    '13 Oct 2025',
-    image: 'assets/images/eggs_gredC.jpg',
-  ),
-],
   });
 
   @override
@@ -408,18 +381,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
           ]),
         ),
         const SizedBox(height: 18),
-        const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('Matched Donations',
-              style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
-          Text('View All ›',
-              style: TextStyle(
-                  fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.green)),
-        ]),
-        const SizedBox(height: 8),
-        for (final d in widget.donations) _donationCard(d),
-        if (_live.isNotEmpty) ...[
-          const SizedBox(height: 12),
+        ...[
           const Text('Live from the shops',
               style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
@@ -427,6 +389,9 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
           const Text('Free items are reserved straight away. Paid items are paid first.',
               style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
           const SizedBox(height: 8),
+          if (_live.isEmpty)
+            const Text('No items to show. Check that the server is running.',
+                style: TextStyle(fontSize: 11, color: AppColors.textGrey)),
           for (final d in _live) _donationCard(d),
         ],
       ];

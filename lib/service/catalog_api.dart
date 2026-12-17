@@ -259,13 +259,19 @@ class CatalogFacets {
 }
 
 class CatalogApiException implements Exception {
+  final String message;
   final int? statusCode;
+  final List<String> details;
 
-  const CatalogApiException(this.message,
-      {this.statusCode, this.details = const []});
+  const CatalogApiException(
+    this.message, {
+    this.statusCode,
+    this.details = const [],
+  });
 
   @override
-  String toString() => details.isEmpty ? message : '$message: ${details.join('; ')}';
+  String toString() =>
+      details.isEmpty ? message : '$message: ${details.join('; ')}';
 }
 
 class CatalogService {

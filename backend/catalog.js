@@ -397,6 +397,8 @@ module.exports = {
   listingDetail,
   haversineKm,
   toIso,
+  senToRm,
   rmToSen,
   encodeTags,
 };
+

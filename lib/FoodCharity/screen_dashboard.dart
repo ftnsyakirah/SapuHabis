@@ -10,6 +10,7 @@ import 'screen_pickup.dart';
 import 'screen_pickup_tracking.dart';
 import 'pickup_store.dart';
 import '../screens/organisation_home_screen.dart';
+import 'request_repository.dart' show kApiBaseUrl;
 
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
 // Use it from your existing app:
@@ -187,7 +188,7 @@ class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
             GestureDetector(
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const OrganisationHomeScreen()),
+                MaterialPageRoute(builder: (_) => OrganisationHomeScreen(baseUrl: kApiBaseUrl)),
               ),
               child: Container(
                 height: 46,

@@ -75,7 +75,7 @@ class StripeGateway {
   }) {
     const params = {
       mode: 'payment',
-      payment_method_types: methods,
+      allowed_payment_method_types: methods,
       line_items: [
         {
           quantity,

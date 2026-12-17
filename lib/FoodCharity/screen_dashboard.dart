@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../service/catalog_api.dart';
+import 'request_repository.dart' show kApiBaseUrl;
 import '../theme/app_colors.dart';
 import 'screen_myrequest.dart';
 import 'screen_supermarket.dart';
@@ -20,27 +24,10 @@ const _fcLine = Color(0xFFE4DCCB);
 const _fcMint = Color(0xFFE1ECD9);
 const _fcMuted = AppColors.textGrey;
 
-class FcItem {
-  final String name;
-  final String meta;
-  final String risk;
-  final String days;
-  final String image;
-
-  const FcItem(
-    this.name,
-    this.meta,
-    this.risk,
-    this.days,
-    this.image,
-  );
-}
-
-class FoodCharityDashboard extends StatelessWidget {
+class FoodCharityDashboard extends StatefulWidget {
   final String subtitle;
   final String totalItems;
   final String totalPayment;
-  final List<FcItem> items;
   final bool showBottomNav; // set false if your app already has a nav bar
 
   const FoodCharityDashboard({
@@ -49,36 +36,47 @@ class FoodCharityDashboard extends StatelessWidget {
     this.totalItems = '120',
     this.totalPayment = 'RM 980',
     this.showBottomNav = true,
-    this.items = const [
-  FcItem(
-    'Sliced Bread',
-    '50 packs · 12 Oct 2025',
-    'High Risk',
-    '2 days',
-    'assets/images/Bread.jpg',
-  ),
-  FcItem(
-    'Fresh Milk',
-    '30 bottles · 11 Oct 2025',
-    'High Risk',
-    '1 day',
-    'assets/images/farm_fresh_2l.jpg',
-  ),
-  FcItem(
-    'Potato',
-    '75 packs · 14 Oct 2025',
-    'Medium',
-    '3 days',
-    'assets/images/POTATO.jpg',
-  ),
-  FcItem(
-    'Egg',
-    '40 packs · 13 Oct 2025',
-    'High Risk',
-    '2 days',
-    'assets/images/eggs_gredC.jpg',
-  ),
-  ], });
+  });
+
+  @override
+  State<FoodCharityDashboard> createState() => _FoodCharityDashboardState();
+}
+
+class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
+  // The same shop listings as "Live from the shops", soonest expiry first.
+  List<CatalogItem> _items = [];
+  Timer? _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _refresh = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final api = CatalogService(baseUrl: kApiBaseUrl);
+    try {
+      final page = await api.search(pageSize: 20);
+      if (!mounted) return;
+      setState(() => _items = page.items.where((i) => !i.isSoldOut).take(4).toList());
+    } catch (_) {
+      // Server not reachable: keep what is already shown.
+    } finally {
+      api.dispose();
+    }
+  }
+
+  void _openRequests() => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const MyRequestsScreen()),
+      );
 
   BoxDecoration _box(double r) => BoxDecoration(
       color: _fcCard,
@@ -92,9 +90,12 @@ class FoodCharityDashboard extends StatelessWidget {
               style: const TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w800, color: _fcGreenDark)),
           if (trailing != null)
-            Text(trailing,
-                style: const TextStyle(
-                    fontSize: 10, fontWeight: FontWeight.w600, color: _fcGreen)),
+            InkWell(
+              onTap: _openRequests,
+              child: Text(trailing,
+                  style: const TextStyle(
+                      fontSize: 10, fontWeight: FontWeight.w600, color: _fcGreen)),
+            ),
         ]),
       );
 
@@ -151,7 +152,7 @@ class FoodCharityDashboard extends StatelessWidget {
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: _fcGreen)),
-                  Text(subtitle,
+                  Text(widget.subtitle,
                       style: const TextStyle(fontSize: 8, color: _fcMuted)),
                 ]),
               ]),
@@ -207,9 +208,9 @@ class FoodCharityDashboard extends StatelessWidget {
 
             // Stats
             Row(children: [
-              Expanded(child: _stat(totalItems, 'Total Items')),
+              Expanded(child: _stat(widget.totalItems, 'Total Items')),
               const SizedBox(width: 10),
-              Expanded(child: _stat(totalPayment, 'Total Payment')),
+              Expanded(child: _stat(widget.totalPayment, 'Total Payment')),
             ]),
             const SizedBox(height: 18),
 
@@ -218,9 +219,15 @@ class FoodCharityDashboard extends StatelessWidget {
             Container(
               decoration: _box(14),
               child: Column(children: [
-                for (int i = 0; i < items.length; i++) ...[
-                  _row(items[i]),
-                  if (i < items.length - 1)
+                if (_items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text('No items to show. Check that the server is running.',
+                        style: TextStyle(fontSize: 11, color: _fcMuted)),
+                  ),
+                for (int i = 0; i < _items.length; i++) ...[
+                  _row(_items[i]),
+                  if (i < _items.length - 1)
                     const Divider(height: 1, color: _fcLine),
                 ],
               ]),
@@ -357,7 +364,7 @@ ListenableBuilder(
         ),
       ),
 
-      bottomNavigationBar: showBottomNav
+      bottomNavigationBar: widget.showBottomNav
           ? BottomNavigationBar(
               currentIndex: 0,
               type: BottomNavigationBarType.fixed,
@@ -406,49 +413,50 @@ ListenableBuilder(
         ]),
       );
 
-  Widget _row(FcItem item) {
-    final high = item.risk == 'High Risk';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.asset(
-          item.image,
-          width: 40,
-          height: 40,
-          fit: BoxFit.cover,
+  Widget _row(CatalogItem item) {
+    final high = item.expiryAt.difference(DateTime.now()).inHours < 6;
+    return InkWell(
+      onTap: _openRequests,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                color: const Color(0xFFF1E7D2),
+                borderRadius: BorderRadius.circular(8)),
+            child: const Icon(Icons.fastfood, size: 20, color: _fcGreenDark),
           ),
-        ),
-
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(item.name,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-            Text(item.meta,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.title,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              Text('${item.quantityLeft} left · ${item.business.name} · ${item.priceLabel}',
+                  style: const TextStyle(fontSize: 9, color: _fcMuted)),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: high ? const Color(0xFFF8DCD5) : const Color(0xFFFBE3A6),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(high ? 'High Risk' : 'Medium',
+                  style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: high ? const Color(0xFFB3402D) : const Color(0xFF8A5D00))),
+            ),
+            const SizedBox(height: 2),
+            Text(item.expiryLabel,
                 style: const TextStyle(fontSize: 9, color: _fcMuted)),
           ]),
-        ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: high ? const Color(0xFFF8DCD5) : const Color(0xFFFBE3A6),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(item.risk,
-                style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    color: high ? const Color(0xFFB3402D) : const Color(0xFF8A5D00))),
-          ),
-          const SizedBox(height: 2),
-          Text(item.days,
-              style: const TextStyle(fontSize: 9, color: _fcMuted)),
+          const Icon(Icons.chevron_right, size: 16, color: _fcMuted),
         ]),
-        const Icon(Icons.chevron_right, size: 16, color: _fcMuted),
-      ]),
+      ),
     );
   }
 

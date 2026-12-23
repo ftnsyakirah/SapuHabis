@@ -1,11 +1,7 @@
 -- SapuHabis database schema (PostgreSQL)
 --
 -- Run:  psql -U sapu -d sapuhabis -f schema.sql
---
--- SAFE TO RUN MORE THAN ONCE: tables/types that already exist are skipped, and the
--- sample data is only inserted while its table is still empty.
--- NOTE: this file is PostgreSQL only. Do not paste MySQL syntax into it
--- (AUTO_INCREMENT, USE, TINYINT, DATETIME, inline ENUM(...) ...).
+
 
 -- =====================================================================
 -- 1) Types (CREATE TYPE has no IF NOT EXISTS, so we check manually)

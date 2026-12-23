@@ -109,3 +109,4 @@ SELECT i.id, 'Rumah Anak Yatim Pulai', 30
 FROM inventory_items i
 WHERE i.name IN ('Sliced Bread', 'Rice', 'Juice box', 'Snack', 'Layer cake')
   AND NOT EXISTS (SELECT 1 FROM donation_requests);
+ 

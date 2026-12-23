@@ -1,80 +1,126 @@
--- Run once:  psql -U sapu -d sapuhabis -f schema.sql
+-- ============================================================
+-- SapuHabis! database (PostgreSQL 12+)
+-- Run once on an empty database:  psql -U postgres -d sapuhabis -f schema.sql
+-- ============================================================
 
-CREATE TYPE account_type AS ENUM ('food_business', 'charity');
-CREATE TYPE verification_status AS ENUM ('pending', 'approved', 'rejected');
-
+-- ---------- 1. USERS (login + account type) ----------
 CREATE TABLE users (
-    id              BIGSERIAL PRIMARY KEY,
-    email           VARCHAR(255) NOT NULL UNIQUE,
-    password_hash   TEXT         NOT NULL,
-    account_type    account_type NOT NULL,
-    contact_person  VARCHAR(150) NOT NULL,
-    phone           VARCHAR(30)  NOT NULL,
-    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-); 
+  id             INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email          TEXT        NOT NULL,
+  password_hash  TEXT        NOT NULL,                 -- bcrypt hash, NEVER the plain password
+  account_type   TEXT        NOT NULL
+                 CHECK (account_type IN ('food_business', 'charity')),
+  status         TEXT        NOT NULL DEFAULT 'pending' -- pending until documents are approved
+                 CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- one account per email, ignoring upper/lower case
+CREATE UNIQUE INDEX users_email_unique ON users (lower(email));
 
+-- ---------- 2. ORGANISATIONS (registration form: Organisation step) ----------
 CREATE TABLE organisations (
-    id                  BIGSERIAL PRIMARY KEY,
-    user_id             BIGINT       NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    name                VARCHAR(255) NOT NULL,
-    registration_no     VARCHAR(60)  NOT NULL,
-    org_type            VARCHAR(120) NOT NULL,
-    address             TEXT         NOT NULL,
-    verification_status verification_status NOT NULL DEFAULT 'pending',
-    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+  id               INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id          INTEGER     NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name             TEXT        NOT NULL,   -- company_name
+  registration_no  TEXT        NOT NULL,   -- SSM / ROS number
+  business_type    TEXT        NOT NULL,   -- supermarket, bakery, food bank ...
+  address          TEXT        NOT NULL,
+  contact_person   TEXT        NOT NULL,
+  phone            TEXT        NOT NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE documents (
-    id              BIGSERIAL PRIMARY KEY,
-    organisation_id BIGINT       NOT NULL REFERENCES organisations(id) ON DELETE CASCADE,
-    doc_key         VARCHAR(50)  NOT NULL,   -- e.g. ssm_certificate
-    original_name   VARCHAR(255) NOT NULL,
-    stored_path     TEXT         NOT NULL,
-    content_type    VARCHAR(100) NOT NULL,
-    size_bytes      INTEGER      NOT NULL,
-    uploaded_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    UNIQUE (organisation_id, doc_key)
+-- ---------- 3. VERIFICATION DOCUMENTS (registration: Documents step) ----------
+-- Store the FILE on disk / cloud storage and keep only its path or URL here.
+CREATE TABLE verification_documents (
+  id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id      INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type     TEXT        NOT NULL,       -- e.g. 'SSM certificate (Form 9 or 13)'
+  file_name    TEXT        NOT NULL,
+  file_path    TEXT        NOT NULL,       -- path or URL of the stored file
+  status       TEXT        NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'approved', 'rejected')),
+  uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX verification_documents_user_idx ON verification_documents (user_id);
 
-CREATE INDEX idx_org_status ON organisations (verification_status);
-CREATE DATABASE IF NOT EXISTS sapuhabis;
-USE sapuhabis;
-
-CREATE TABLE IF NOT EXISTS inventory_items (
-  id               INT AUTO_INCREMENT PRIMARY KEY,
-  name             VARCHAR(100)  NOT NULL,
-  quantity         INT           NOT NULL DEFAULT 0,
-  unit             VARCHAR(20)   NOT NULL DEFAULT 'packs',
-  expiry_date      DATE          NOT NULL,
-  price            DECIMAL(8,2)  NOT NULL DEFAULT 0,
-  discount_percent TINYINT       NOT NULL DEFAULT 0,
-  image_url        VARCHAR(255)  NULL
+-- ---------- 4. INVENTORY ITEMS (Food Business: Inventory + Sell screens) ----------
+CREATE TABLE inventory_items (
+  id                INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id          INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE, -- the food business
+  name              TEXT         NOT NULL,
+  quantity          INTEGER      NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  unit              TEXT         NOT NULL DEFAULT 'packs',
+  expiry_date       DATE         NOT NULL,
+  price             NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+  discount_percent  SMALLINT     NOT NULL DEFAULT 0
+                    CHECK (discount_percent BETWEEN 0 AND 100),
+  -- price after discount, always kept in sync by the database
+  discounted_price  NUMERIC(10,2)
+                    GENERATED ALWAYS AS (round(price * (100 - discount_percent) / 100, 2)) STORED,
+  image_url         TEXT,
+  created_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+CREATE INDEX inventory_items_owner_idx ON inventory_items (owner_id, expiry_date);
 
-CREATE TABLE IF NOT EXISTS donation_requests (
-  id            INT AUTO_INCREMENT PRIMARY KEY,
-  item_id       INT          NOT NULL,
-  charity_name  VARCHAR(150) NOT NULL,
-  quantity      INT          NOT NULL,
-  status        ENUM('pending','confirmed') NOT NULL DEFAULT 'pending',
-  confirmed_at  DATETIME     NULL,
-  FOREIGN KEY (item_id) REFERENCES inventory_items(id)
+-- ---------- 5. DONATION REQUESTS (Donate screen + "Confirm donation") ----------
+CREATE TABLE donation_requests (
+  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  item_id       INTEGER     NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+  charity_id    INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- who asked
+  quantity      INTEGER     NOT NULL CHECK (quantity > 0),
+  status        TEXT        NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  confirmed_at  TIMESTAMPTZ
 );
+CREATE INDEX donation_requests_item_idx   ON donation_requests (item_id, status);
+CREATE INDEX donation_requests_charity_idx ON donation_requests (charity_id, status);
 
--- Sample data (matches the mockups)
-INSERT INTO inventory_items (name, quantity, unit, expiry_date, price, image_url) VALUES
- ('Sliced Bread',     50, 'packs',   '2026-10-12', 3.40, 'bread.jpg'),
- ('Fresh Milk',       30, 'bottles', '2026-10-11', 3.40, 'milk.jpg'),
- ('Yogurt',           75, 'packs',   '2026-10-14', 3.40, 'yogurt.jpg'),
- ('Chicken Sandwich', 40, 'packs',   '2026-10-13', 3.40, 'sandwich.jpg'),
- ('Rice',             40, 'packs',   '2026-10-13', 3.40, 'rice.jpg'),
- ('Juice box',        40, 'packs',   '2026-10-13', 3.40, 'juice.jpg'),
- ('Snack',            40, 'packs',   '2026-10-13', 3.40, 'snack.jpg'),
- ('Layer cake',       40, 'packs',   '2026-10-13', 3.40, 'cake.jpg');
+-- ============================================================
+-- LATER FEATURES (Orders tab, bell icon, saved reports)
+-- Safe to create now or add when you build those screens.
+-- ============================================================
 
-INSERT INTO donation_requests (item_id, charity_name, quantity) VALUES
- (1, 'Rumah Anak Yatim Pulai', 30),
- (5, 'Rumah Anak Yatim Pulai', 30),
- (6, 'Rumah Anak Yatim Pulai', 30),
- (7, 'Rumah Anak Yatim Pulai', 30),
- (8, 'Rumah Anak Yatim Pulai', 30);
+-- ---------- 6. ORDERS (customer buys discounted items, pickup) ----------
+CREATE TABLE orders (
+  id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  buyer_id     INTEGER       NOT NULL REFERENCES users(id),
+  seller_id    INTEGER       NOT NULL REFERENCES users(id),   -- the food business
+  status       TEXT          NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'ready', 'picked_up', 'cancelled')),
+  pickup_code  TEXT          UNIQUE,                          -- for "Scan pickup"
+  total        NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (total >= 0),
+  created_at   TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE INDEX orders_seller_idx ON orders (seller_id, status);
+CREATE INDEX orders_buyer_idx  ON orders (buyer_id, status);
+
+CREATE TABLE order_items (
+  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id    INTEGER       NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  item_id     INTEGER       NOT NULL REFERENCES inventory_items(id),
+  quantity    INTEGER       NOT NULL CHECK (quantity > 0),
+  unit_price  NUMERIC(10,2) NOT NULL CHECK (unit_price >= 0)  -- price at the time of purchase
+);
+CREATE INDEX order_items_order_idx ON order_items (order_id);
+
+-- ---------- 7. NOTIFICATIONS (bell icon) ----------
+CREATE TABLE notifications (
+  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id     INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title       TEXT        NOT NULL,
+  body        TEXT,
+  is_read     BOOLEAN     NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX notifications_user_idx ON notifications (user_id, is_read, created_at DESC);
+
+-- ---------- 8. REPORTS ("Generate report" history) ----------
+CREATE TABLE reports (
+  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id      INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  generated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  data          JSONB       NOT NULL   -- snapshot of items, discounts and totals
+);
+CREATE INDEX reports_owner_idx ON reports (owner_id, generated_at DESC);

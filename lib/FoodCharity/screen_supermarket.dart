@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/fc_common.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
 import 'screen_myrequest.dart';
@@ -52,6 +53,53 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
   static const _filters = ['All', 'Nearby', 'Most Items'];
   int _filter = 0;
   String _query = '';
+  List<Supermarket> _stores = [];
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+  super.initState();
+  _loadSupermarkets();
+  }
+
+  Future<void> _loadSupermarkets() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final response = await Supabase.instance.client
+        .from('supermarkets')
+        .select();
+
+      final stores = response.map((row) {
+        return Supermarket(
+          (row['name'] ?? '').toString(),
+          (row['address'] ?? '').toString(),
+          0.0,
+          (row['hours'] ?? 'Hours not available').toString(),
+          const [],
+        );
+      }).toList();
+
+    if (!mounted) return;
+
+    setState(() {
+      _stores = stores;
+      _isLoading = false;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _error = e.toString();
+      _isLoading = false;
+    });
+  }
+}
+
 
   BoxDecoration _box(double r) => BoxDecoration(
       color: _card,
@@ -59,7 +107,7 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
       border: Border.all(color: _line));
 
   List<Supermarket> get _visible {
-    var list = widget.stores
+    var list = _stores
         .where((s) => s.name.toLowerCase().contains(_query.toLowerCase()) ||
             s.area.toLowerCase().contains(_query.toLowerCase()))
         .toList();
@@ -103,16 +151,35 @@ class _SupermarketScreenState extends State<SupermarketScreen> {
                       fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.green)),
             ]),
             const SizedBox(height: 8),
-            if (stores.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 50),
-                child: Center(
-                  child: Text('No supermarket matches your search.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textGrey)),
-                ),
-              )
-            else
-              for (final s in stores) _storeCard(s),
+            if (_isLoading)
+  const Center(
+    child: CircularProgressIndicator(),
+  )
+else if (_error != null)
+  Column(
+    children: [
+      const Text('Failed to load supermarkets'),
+      TextButton(
+        onPressed: _loadSupermarkets,
+        child: const Text('Retry'),
+      ),
+    ],
+  )
+else if (stores.isEmpty)
+  const Padding(
+    padding: EdgeInsets.only(top: 50),
+    child: Center(
+      child: Text(
+        'No supermarket matches your search.',
+        style: TextStyle(
+          fontSize: 12,
+          color: AppColors.textGrey,
+        ),
+      ),
+    ),
+  )
+else
+  for (final s in stores) _storeCard(s),
           ],
         ),
       ),

@@ -71,6 +71,19 @@ def login(body: LoginBody):
             "Please go back and choose the correct account type.",
         )
 
+     # Only approved organisations can log in
+    if row["verification_status"] != "approved":
+        if row["verification_status"] == "rejected":
+            raise HTTPException(
+                status_code=403,
+                detail="Your registration has been rejected. Please contact the administrator."
+            )
+
+        raise HTTPException(
+            status_code=403,
+            detail="Your account is pending admin approval. Please wait for verification."
+        )
+
     return {
         "access_token": create_access_token(row["id"], row["account_type"]),
         "token_type": "bearer",

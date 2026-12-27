@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth/welcome_screen.dart';
 import 'screens/main_shell.dart';
 import 'theme/app_colors.dart';
@@ -8,7 +8,14 @@ import 'theme/app_colors.dart';
 /// Set back to false so the app starts at the welcome screen again.
 const bool kPreviewFoodCharityDashboard = true;
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: 'https://wqiouwmewqxiigklqgfx.supabase.co',
+    publishableKey: 'sb_publishable_TfO0h0v2bFBbOnL7wD4roQ_cgKFUNsH',
+  );
+
   runApp(const SapuHabisApp());
 }
 

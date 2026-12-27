@@ -2,10 +2,6 @@
 
 const { Pool } = require('pg');
 
-/**
- * Turns `:name` placeholders into Postgres `$1, $2 ...` and returns the matching values.
- * Quoted text ('...') and `::` casts are left alone. Using the same name twice reuses one value.
- */
 function toPositional(sql, args = {}) {
   const values = [];
   const index = new Map();
@@ -21,31 +17,26 @@ function toPositional(sql, args = {}) {
   return { text, values };
 }
 
-/** Small helper API over a pg Pool or a single pg client (inside a transaction). */
 class Queryable {
   constructor(target) {
     this.target = target;
   }
 
-  /** All rows. */
   async all(sql, args) {
     const { text, values } = toPositional(sql, args);
     return (await this.target.query(text, values)).rows;
   }
 
-  /** First row, or undefined. */
   async get(sql, args) {
     return (await this.all(sql, args))[0];
   }
 
-  /** For INSERT / UPDATE / DELETE: returns { changes } = number of rows touched. */
   async run(sql, args) {
     const { text, values } = toPositional(sql, args);
     const result = await this.target.query(text, values);
     return { changes: result.rowCount };
   }
 
-  /** One or more statements with no parameters (schema setup). */
   async exec(sql) {
     await this.target.query(sql);
   }
@@ -58,7 +49,6 @@ class Database extends Queryable {
     this.schema = schema;
   }
 
-  /** Runs fn(t) inside BEGIN/COMMIT on one connection; rolls back if fn throws. Use `t`, not `db`, inside. */
   async tx(fn) {
     const client = await this.pool.connect();
     try {
@@ -76,7 +66,6 @@ class Database extends Queryable {
     }
   }
 
-  /** Test helper: removes everything in this database's private schema. */
   async dropSchema() {
     if (this.schema) await this.exec(`DROP SCHEMA IF EXISTS "${this.schema}" CASCADE`);
   }
@@ -86,10 +75,6 @@ class Database extends Queryable {
   }
 }
 
-/**
- * Connects to PostgreSQL. `schema` is optional: when set, all tables live in that schema
- * (used by the tests so every test gets an empty database of its own).
- */
 async function openDatabase({ connectionString, schema, max = 10 } = {}) {
   if (!connectionString) {
     throw new Error(

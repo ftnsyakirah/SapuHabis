@@ -3,9 +3,16 @@
 const { toIso } = require('./catalog');
 const { OrderError } = require('./orders');
 
+/**
+ * Impact figures are ESTIMATES built from paid orders. Change the two factors with
+ * IMPACT_KG_PER_MEAL and IMPACT_KGCO2E_PER_KG if your university or partner uses other values.
+ *  - 1 meal = 0.5 kg of food (a common food-bank planning figure; US food banks use about 0.54 kg).
+ *  - 1 kg of food kept out of the bin avoids about 2.5 kg CO2e (typical whole-chain food-waste factor).
+ */
 const KG_PER_MEAL = Number(process.env.IMPACT_KG_PER_MEAL) || 0.5;
 const KGCO2E_PER_KG = Number(process.env.IMPACT_KGCO2E_PER_KG) || 2.5;
 
+/** Weight of one unit (one box / pack) when the shop did not enter listings.unit_weight_kg. */
 const DEFAULT_UNIT_KG = {
   bakery: 0.5,
   meals: 0.4,

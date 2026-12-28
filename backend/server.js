@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { openDatabase } = require('./db');
 const catalog = require('./catalog');
 const orders = require('./orders');
+const impact = require('./impact');
 const { seedDemoDataIfEmpty } = require('./seed');
 const { gatewayFromEnv, PaymentError, WebhookSignatureError } = require('./payments');
 
@@ -55,6 +56,7 @@ async function createApp({
   const db = await openDatabase({ connectionString: databaseUrl, schema });
   await db.exec(catalog.SCHEMA);
   await db.exec(orders.ORDER_SCHEMA);
+  await catalog.migrateCatalogSchema(db);
   await orders.migrateOrderSchema(db);
   if (seed) await seedDemoDataIfEmpty(db, now());
 
@@ -133,6 +135,10 @@ async function createApp({
       if (path === '/payment/success' || path === '/payment/cancel') {
         const kind = path.endsWith('success') ? 'success' : 'cancel';
         return send(200, resultPage(kind, url.searchParams.get('order_id')), 'text/html; charset=utf-8');
+      }
+
+      if (path === '/api/impact/summary') {
+        return send(200, await impact.impactSummary(ctx, impact.parseImpactParams(url.searchParams)));
       }
 
       if (path === '/api/shop/orders') {

@@ -1,159 +1,113 @@
 'use strict';
 
-const crypto = require('node:crypto');
+const { Pool } = require('pg');
 
-const SUPPORTED_METHODS = ['card', 'fpx', 'grabpay'];
+/**
+ * Turns `:name` placeholders into Postgres `$1, $2 ...` and returns the matching values.
+ * Quoted text ('...') and `::` casts are left alone. Using the same name twice reuses one value.
+ */
+function toPositional(sql, args = {}) {
+  const values = [];
+  const index = new Map();
+  const text = sql.replace(/'(?:[^']|'')*'|::|:([A-Za-z_]\w*)/g, (match, name) => {
+    if (name === undefined) return match;
+    if (!(name in args)) throw new Error(`Missing SQL parameter :${name}`);
+    if (!index.has(name)) {
+      values.push(args[name]);
+      index.set(name, values.length);
+    }
+    return `$${index.get(name)}`;
+  });
+  return { text, values };
+}
 
-class PaymentError extends Error {
-  constructor(message, { status = 502, code = 'payment_provider_error' } = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
+/** Small helper API over a pg Pool or a single pg client (inside a transaction). */
+class Queryable {
+  constructor(target) {
+    this.target = target;
+  }
+
+  /** All rows. */
+  async all(sql, args) {
+    const { text, values } = toPositional(sql, args);
+    return (await this.target.query(text, values)).rows;
+  }
+
+  /** First row, or undefined. */
+  async get(sql, args) {
+    return (await this.all(sql, args))[0];
+  }
+
+  /** For INSERT / UPDATE / DELETE: returns { changes } = number of rows touched. */
+  async run(sql, args) {
+    const { text, values } = toPositional(sql, args);
+    const result = await this.target.query(text, values);
+    return { changes: result.rowCount };
+  }
+
+  /** One or more statements with no parameters (schema setup). */
+  async exec(sql) {
+    await this.target.query(sql);
   }
 }
 
-class WebhookSignatureError extends Error {}
-
-function encodeForm(value, prefix = '', out = []) {
-  if (value === null || value === undefined) return out;
-  if (Array.isArray(value)) {
-    value.forEach((v, i) => encodeForm(v, `${prefix}[${i}]`, out));
-  } else if (typeof value === 'object') {
-    for (const [k, v] of Object.entries(value)) encodeForm(v, prefix ? `${prefix}[${k}]` : k, out);
-  } else {
-    out.push([prefix, String(value)]);
-  }
-  return out;
-}
-
-const toFormBody = (obj) => new URLSearchParams(encodeForm(obj)).toString();
-
-function signWebhookPayload(secret, rawBody, timestampSec) {
-  const sig = crypto.createHmac('sha256', secret).update(`${timestampSec}.${rawBody}`).digest('hex');
-  return `t=${timestampSec},v1=${sig}`;
-}
-
-class StripeGateway {
-  constructor({ secretKey, webhookSecret, fetchImpl = globalThis.fetch, apiBase = 'https://api.stripe.com' }) {
-    if (!secretKey) throw new Error('StripeGateway needs a secretKey');
-    this.secretKey = secretKey;
-    this.webhookSecret = webhookSecret;
-    this.fetchImpl = fetchImpl;
-    this.apiBase = apiBase;
+class Database extends Queryable {
+  constructor(pool, schema) {
+    super(pool);
+    this.pool = pool;
+    this.schema = schema;
   }
 
-  async #post(path, params, idempotencyKey) {
-    let res;
+  /** Runs fn(t) inside BEGIN/COMMIT on one connection; rolls back if fn throws. Use `t`, not `db`, inside. */
+  async tx(fn) {
+    const client = await this.pool.connect();
     try {
-      res = await this.fetchImpl(`${this.apiBase}${path}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-        },
-        body: toFormBody(params),
-        signal: AbortSignal.timeout(15000),
-      });
+      await client.query('BEGIN');
+      const result = await fn(new Queryable(client));
+      await client.query('COMMIT');
+      return result;
     } catch (err) {
-      throw new PaymentError('Could not reach the payment provider', { status: 502 });
+      try {
+        await client.query('ROLLBACK');
+      } catch {}
+      throw err;
+    } finally {
+      client.release();
     }
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-    }
-    if (!res.ok) {
-      throw new PaymentError(data?.error?.message || `Payment provider returned ${res.status}`);
-    }
-    return data;
   }
 
-  async createCheckoutSession({
-    orderId, title, description, unitAmountSen, quantity, methods,
-    successUrl, cancelUrl, expiresAtUnix, customerEmail,
-  }) {
-    const params = {
-      mode: 'payment',
-      allowed_payment_method_types: methods,
-      line_items: [
-        {
-          quantity,
-          price_data: {
-            currency: 'myr',
-            unit_amount: unitAmountSen,
-            product_data: { name: title, ...(description ? { description } : {}) },
-          },
-        },
-      ],
-      client_reference_id: orderId,
-      metadata: { order_id: orderId },
-      payment_intent_data: { metadata: { order_id: orderId } },
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      expires_at: expiresAtUnix,
-      ...(customerEmail ? { customer_email: customerEmail } : {}),
-    };
-    const session = await this.#post('/v1/checkout/sessions', params, `checkout-${orderId}`);
-    if (!session?.id || !session?.url) throw new PaymentError('Payment provider returned an unexpected response');
-    return { id: session.id, url: session.url };
+  /** Test helper: removes everything in this database's private schema. */
+  async dropSchema() {
+    if (this.schema) await this.exec(`DROP SCHEMA IF EXISTS "${this.schema}" CASCADE`);
   }
 
-  async expireCheckoutSession(sessionId) {
-    await this.#post(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, {});
+  close() {
+    return this.pool.end();
   }
+}
 
-  async refund({ paymentIntentId, orderId }) {
-    return this.#post(
-      '/v1/refunds',
-      { payment_intent: paymentIntentId, metadata: { order_id: orderId } },
-      `refund-${orderId}`,
+/**
+ * Connects to PostgreSQL. `schema` is optional: when set, all tables live in that schema
+ * (used by the tests so every test gets an empty database of its own).
+ */
+async function openDatabase({ connectionString, schema, max = 10 } = {}) {
+  if (!connectionString) {
+    throw new Error(
+      'DATABASE_URL is not set. Example: postgres://postgres:yourpassword@localhost:5432/sapuhabis',
     );
   }
-
-  verifyWebhook(rawBody, header, { now = Date.now(), toleranceSec = 300 } = {}) {
-    if (!this.webhookSecret) throw new WebhookSignatureError('webhook secret is not configured');
-    if (!header) throw new WebhookSignatureError('missing signature');
-
-    const pairs = header.split(',').map((part) => part.trim().split('='));
-    const timestamp = pairs.find(([k]) => k === 't')?.[1];
-    const signatures = pairs.filter(([k]) => k === 'v1').map(([, v]) => v);
-    if (!timestamp || !/^\d+$/.test(timestamp) || signatures.length === 0) {
-      throw new WebhookSignatureError('malformed signature');
-    }
-
-    const expected = crypto.createHmac('sha256', this.webhookSecret).update(`${timestamp}.${rawBody}`).digest();
-    const valid = signatures.some((sig) => {
-      const given = Buffer.from(sig, 'hex');
-      return given.length === expected.length && crypto.timingSafeEqual(given, expected);
-    });
-    if (!valid) throw new WebhookSignatureError('signature mismatch');
-
-    if (Math.abs(now / 1000 - Number(timestamp)) > toleranceSec) {
-      throw new WebhookSignatureError('timestamp outside tolerance');
-    }
-    try {
-      return JSON.parse(rawBody);
-    } catch {
-      throw new WebhookSignatureError('body is not JSON');
-    }
+  if (schema !== undefined && !/^[a-z_][a-z0-9_]*$/.test(schema)) {
+    throw new Error('schema must be lowercase letters, digits and underscores');
   }
-}
-
-function gatewayFromEnv(env = process.env) {
-  if (!env.STRIPE_SECRET_KEY) return null;
-  return new StripeGateway({
-    secretKey: env.STRIPE_SECRET_KEY,
-    webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+  const pool = new Pool({
+    connectionString,
+    max,
+    ...(schema ? { options: `-c search_path=${schema}` } : {}),
   });
+  pool.on('error', (err) => console.error('postgres pool error:', err.message));
+  const db = new Database(pool, schema);
+  if (schema) await db.exec(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+  return db;
 }
 
-module.exports = {
-  SUPPORTED_METHODS,
-  PaymentError,
-  WebhookSignatureError,
-  StripeGateway,
-  gatewayFromEnv,
-  signWebhookPayload,
-  toFormBody,
-};
+module.exports = { openDatabase, toPositional, Database, Queryable };

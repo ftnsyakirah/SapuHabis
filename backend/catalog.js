@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS listings (
   tags               TEXT NOT NULL DEFAULT ',',  -- ",halal,vegan,"
   listing_type       TEXT NOT NULL DEFAULT 'sale' CHECK (listing_type IN ('sale', 'donation')),
   image_url          TEXT,
+  unit_weight_kg     DOUBLE PRECISION CHECK (unit_weight_kg > 0),  -- weight of one unit, for impact figures
   created_at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_listings_expiry   ON listings(expiry_at);
@@ -388,8 +389,14 @@ async function listingDetail(db, id, p, now) {
   return row ? serializeListing(row, now) : null;
 }
 
+/** Adds columns introduced after the first release to a database that already exists. */
+async function migrateCatalogSchema(db) {
+  await db.exec('ALTER TABLE listings ADD COLUMN IF NOT EXISTS unit_weight_kg DOUBLE PRECISION');
+}
+
 module.exports = {
   SCHEMA,
+  migrateCatalogSchema,
   SORT_OPTIONS,
   QueryError,
   parseCatalogParams,

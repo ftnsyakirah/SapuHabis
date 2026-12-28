@@ -1,8 +1,12 @@
 'use strict';
 
+try {
+  require('dotenv').config(); // reads DATABASE_URL etc. from backend/.env when dotenv is installed
+} catch {}
+
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { openDatabase } = require('./db');
+const { openDatabase } = require('./database');
 const catalog = require('./catalog');
 const orders = require('./orders');
 const impact = require('./impact');

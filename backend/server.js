@@ -1,10 +1,15 @@
 'use strict';
 
+try {
+  require('dotenv').config(); // reads DATABASE_URL etc. from backend/.env when dotenv is installed
+} catch {}
+
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
+const { openDatabase } = require('./database');
 const catalog = require('./catalog');
 const orders = require('./orders');
+const impact = require('./impact');
 const { seedDemoDataIfEmpty } = require('./seed');
 const { gatewayFromEnv, PaymentError, WebhookSignatureError } = require('./payments');
 
@@ -42,8 +47,9 @@ h1{margin:0 0 8px;font-size:24px}p{color:#6b7a6f;line-height:1.5}code{background
 ${safeId ? `<p>Order <code>${safeId}</code></p>` : ''}</div></body></html>`;
 }
 
-function createApp({
-  dbPath = process.env.CATALOG_DB || 'catalog.db',
+async function createApp({
+  databaseUrl = process.env.DATABASE_URL,
+  schema, // optional: keep all tables in one Postgres schema (the tests use this)
   now = () => new Date(),
   seed = true,
   gateway = gatewayFromEnv(),
@@ -51,12 +57,12 @@ function createApp({
   holdMinutes = Number(process.env.ORDER_HOLD_MINUTES || 30), 
   shopKey = process.env.SHOP_API_KEY || '',
 } = {}) {
-  const db = new DatabaseSync(dbPath);
-  db.function('haversine', { deterministic: true }, catalog.haversineKm);
-  db.exec(catalog.SCHEMA);
-  db.exec(orders.ORDER_SCHEMA);
-  orders.migrateOrderSchema(db);
-  if (seed) seedDemoDataIfEmpty(db, now());
+  const db = await openDatabase({ connectionString: databaseUrl, schema });
+  await db.exec(catalog.SCHEMA);
+  await db.exec(orders.ORDER_SCHEMA);
+  await catalog.migrateCatalogSchema(db);
+  await orders.migrateOrderSchema(db);
+  if (seed) await seedDemoDataIfEmpty(db, now());
 
   const ctx = { db, gateway, now, holdMinutes, shopKey, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
   const corsOrigin = process.env.CORS_ORIGIN || '*';
@@ -121,7 +127,7 @@ function createApp({
         const accept = path.match(/^\/api\/orders\/(ord_[a-f0-9]+)\/accept$/);
         if (accept) {
           requireShopKey(req);
-          return send(200, orders.acceptOrder(ctx, accept[1]));
+          return send(200, await orders.acceptOrder(ctx, accept[1]));
         }
         return send(404, { error: 'not_found' });
       }
@@ -135,11 +141,15 @@ function createApp({
         return send(200, resultPage(kind, url.searchParams.get('order_id')), 'text/html; charset=utf-8');
       }
 
+      if (path === '/api/impact/summary') {
+        return send(200, await impact.impactSummary(ctx, impact.parseImpactParams(url.searchParams)));
+      }
+
       if (path === '/api/shop/orders') {
         requireShopKey(req);
         const bid = url.searchParams.get('business_id');
         return send(200, {
-          orders: orders.listShopOrders(ctx, {
+          orders: await orders.listShopOrders(ctx, {
             status: url.searchParams.get('status') || undefined,
             businessId: bid === null ? undefined : Number(bid),
           }),
@@ -151,14 +161,14 @@ function createApp({
 
       if (path === '/api/catalog') {
         const params = catalog.parseCatalogParams(url.searchParams);
-        return send(200, catalog.searchCatalog(db, params, now()));
+        return send(200, await catalog.searchCatalog(db, params, now()));
       }
-      if (path === '/api/catalog/facets') return send(200, catalog.facets(db, now()));
+      if (path === '/api/catalog/facets') return send(200, await catalog.facets(db, now()));
 
       const detail = path.match(/^\/api\/catalog\/(\d+)$/);
       if (detail) {
         const params = catalog.parseCatalogParams(url.searchParams);
-        const item = catalog.listingDetail(db, Number(detail[1]), params, now());
+        const item = await catalog.listingDetail(db, Number(detail[1]), params, now());
         return item ? send(200, item) : send(404, { error: 'not_found' });
       }
       return send(404, { error: 'not_found' });
@@ -183,8 +193,8 @@ function createApp({
   return { handler, db, ctx, close: () => db.close() };
 }
 
-if (require.main === module) {
-  const app = createApp();
+async function main() {
+  const app = await createApp();
   const port = Number(process.env.PORT || 8000);
   if (!app.ctx.gateway) {
     console.warn('STRIPE_SECRET_KEY is not set: free donations work, paid orders return 503.');
@@ -195,6 +205,13 @@ if (require.main === module) {
 
   http.createServer(app.handler).listen(port, '0.0.0.0', () => {
     console.log(`SapuHabis API listening on http://0.0.0.0:${port}`);
+  });
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('Could not start the server:', err.message);
+    process.exit(1);
   });
 }
 

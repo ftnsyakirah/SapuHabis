@@ -6,7 +6,7 @@ import 'theme/app_colors.dart';
 
 /// Set to true to open the dashboard directly while you are designing it.
 /// Set back to false so the app starts at the welcome screen again.
-const bool kPreviewFoodCharityDashboard = true;
+const bool kPreviewFoodCharityDashboard = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

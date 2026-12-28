@@ -55,12 +55,18 @@ class _LoginScreenState extends State<LoginScreen> {
         accountType: widget.accountType,
       );
       if (!mounted) return;
-      // TODO: save result['access_token'] (e.g. flutter_secure_storage)
-      // and open your home screen here.
       final pending = result['verification_status'] == 'pending';
-      _snack(pending
-          ? 'Logged in. Your organisation is still being verified.'
-          : 'Logged in successfully.');
+      if (pending) {
+        _snack('Logged in. Your organisation is still being verified.');
+        return;
+      }
+
+      // Navigate to Food Charity Dashboard after successful login
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/foodcharity-dashboard',
+        (route) => false,
+      );
     } on ApiException catch (e) {
       _snack(e.message);
     } on TimeoutException {

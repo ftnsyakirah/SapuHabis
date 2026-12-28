@@ -42,6 +42,7 @@ async function seedDemoDataIfEmpty(db, now) {
         { id: i + 1, name, address, lat: lat0 + dLat, lng: lng0 + dLng },
       );
     }
+    // The ids above were given by hand, so move the auto-number past them.
     await t.exec("SELECT setval(pg_get_serial_sequence('businesses', 'id'), (SELECT MAX(id) FROM businesses))");
 
     for (const [n, row] of LISTINGS.entries()) {

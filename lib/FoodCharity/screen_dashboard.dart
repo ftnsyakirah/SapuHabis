@@ -11,6 +11,8 @@ import 'screen_pickup_tracking.dart';
 import 'pickup_store.dart';
 import '../screens/organisation_home_screen.dart';
 import 'request_repository.dart' show kApiBaseUrl;
+import 'request_repository.dart';
+import '../widgets/impact_summary_widgets.dart';
 
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
 // Use it from your existing app:
@@ -214,6 +216,8 @@ class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
               Expanded(child: _stat(widget.totalPayment, 'Total Payment')),
             ]),
             const SizedBox(height: 18),
+            _title('Impact Summary'),
+            ImpactSummaryWidgets(baseUrl: kApiBaseUrl),
 
             // Inventory
             _title('Near-Expiry Inventory', trailing: 'View All ›'),

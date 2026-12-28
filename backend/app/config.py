@@ -5,6 +5,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+    supabase_url: str
+    supabase_secret_key: str
     jwt_secret: str
     jwt_expire_minutes: int = 60 * 24  # 1 day
     upload_dir: str = "uploads"

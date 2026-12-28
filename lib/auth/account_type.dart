@@ -9,6 +9,9 @@ class FieldSpec {
   final String helper;
   final String requiredMessage;
   final TextInputType keyboardType;
+  
+   final List<String>? options;
+   
   const FieldSpec({
     required this.key,
     required this.label,
@@ -16,6 +19,7 @@ class FieldSpec {
     required this.requiredMessage,
     this.placeholder,
     this.keyboardType = TextInputType.text,
+    this.options,
   });
 }
 
@@ -52,8 +56,18 @@ const _foodBusiness = AccountConfig(
     FieldSpec(
       key: 'business_type',
       label: 'Business type',
-      helper: 'e.g. Supermarket, bakery, restaurant or food manufacturer.',
-      requiredMessage: 'Please enter your business type',
+      helper: 'Choose the option that best describes your business.',
+      requiredMessage: 'Please select your business type',
+      options: [
+        'Supermarket',
+        'Grocery store',
+        'Bakery',
+        'Restaurant',
+        'Cafe',
+        'Hotel or caterer',
+        'Food manufacturer',
+        'Other',
+      ],
     ),
     FieldSpec(
       key: 'address',
@@ -92,8 +106,15 @@ const _charity = AccountConfig(
     FieldSpec(
       key: 'business_type',
       label: 'Organisation type',
-      helper: 'e.g. Food bank, soup kitchen, shelter or community NGO.',
-      requiredMessage: 'Please enter your organisation type',
+      helper: 'Choose the option that best describes your organisation.',
+      requiredMessage: 'Please select your organisation type',
+      options: [
+        'Food bank',
+        'Shelter',
+        "Children's home",
+        'Community NGO',
+        'Other',
+      ],
     ),
     FieldSpec(
       key: 'address',

@@ -63,16 +63,19 @@ class PickupStore extends ChangeNotifier {
     required String itemMeta,
     required String when,
     String? image,
+    String? pickupCode,
+    String? pickupQrData,
   }) {
     final millis = DateTime.now().millisecondsSinceEpoch;
-    final code = 'SH-${(millis % 1000000).toString().padLeft(6, '0')}';
+    final code = pickupCode ??
+    'SH-${(millis % 1000000).toString().padLeft(6, '0')}';
     final record = PickupRecord(
       id: '$millis',
       itemName: itemName,
       itemMeta: itemMeta,
       when: when,
       code: code,
-      qrData: 'SAPUHABIS|$code|$itemName|$when',
+      qrData: pickupQrData ?? 'SAPUHABIS|$code|$itemName|$when',
       image: image,
     );
     _items.insert(0, record);

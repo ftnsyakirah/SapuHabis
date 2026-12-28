@@ -11,7 +11,15 @@ import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final AccountType accountType;
-  const LoginScreen({super.key, required this.accountType});
+
+  /// Optional: pre-fills the email box (used after registering).
+  final String? initialEmail;
+
+  const LoginScreen({
+    super.key,
+    required this.accountType,
+    this.initialEmail,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();

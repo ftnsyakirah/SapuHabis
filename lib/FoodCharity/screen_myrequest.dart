@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../screens/checkout_screen.dart';
 import '../service/catalog_api.dart';
@@ -91,14 +92,142 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   final List<_CartEntry> _cart = [];
   bool _submitting = false;
 
+  List<Map<String, dynamic>> _foodRequests = [];
+  bool _loadingRequests = false;
+  String? _requestError;
+
   // Real items from the shops, loaded from the server. Empty if it is unreachable.
   List<Donation> _live = [];
+
+  Future<void> _loadFoodRequests() async {
+  final user = Supabase.instance.client.auth.currentUser;
+
+  if (user == null) {
+    setState(() {
+      _foodRequests = [];
+      _requestError = 'Please log in first.';
+    });
+    return;
+  }
+
+  setState(() {
+    _loadingRequests = true;
+    _requestError = null;
+  });
+
+  try {
+    final data = await Supabase.instance.client
+        .from('food_requests')
+        .select('id, item_name, item_meta, quantity, status, created_at')
+        .eq('charity_auth_uid', user.id)
+        .order('created_at', ascending: false);
+
+    if (!mounted) return;
+
+    setState(() {
+      _foodRequests = List<Map<String, dynamic>>.from(data);
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _requestError = e.toString();
+    });
+  } finally {
+    if (mounted) {
+      setState(() => _loadingRequests = false);
+    }
+  }
+}
 
   @override
   void initState() {
     super.initState();
     _loadLive();
+    _loadFoodRequests();
   }
+
+  Widget _foodRequestCard(Map<String, dynamic> request) {
+  final status = (request['status'] ?? 'pending').toString();
+
+  final (label, bg, fg) = switch (status) {
+    'approved' => (
+        'Approved',
+        _mint,
+        AppColors.green,
+      ),
+    'rejected' => (
+        'Rejected',
+        const Color(0xFFF8DCD5),
+        const Color(0xFFB3402D),
+      ),
+    'completed' => (
+        'Completed',
+        const Color(0xFFDDE8F3),
+        const Color(0xFF2D5A8A),
+      ),
+    _ => (
+        'Pending',
+        const Color(0xFFFBE3A6),
+        const Color(0xFF8A5D00),
+      ),
+  };
+
+  return Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(12),
+    decoration: _box(14),
+    child: Row(
+      children: [
+        const Icon(
+          Icons.fastfood,
+          color: AppColors.dark,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                (request['item_name'] ?? '').toString(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.dark,
+                ),
+              ),
+              Text(
+                'Qty: ${request['quantity'] ?? 0}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textGrey,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 5,
+          ),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
   Future<void> _loadLive() async {
     final api = CatalogService(baseUrl: kApiBaseUrl);
@@ -631,16 +760,55 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   // ---------- tab 3: history ----------
 
   List<Widget> _historyTab() {
-    final orders = OrderStore.instance.orders;
-    if (orders.isEmpty) {
-      return [
-        _emptyState(Icons.history, 'No requests yet',
-            'Your submitted requests will appear here.'),
-      ];
-    }
-    return [for (final o in orders) _historyCard(o)];
-  }
+  final orders = OrderStore.instance.orders;
 
+  return [
+    Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text(
+          'Food Requests',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: AppColors.dark,
+          ),
+        ),
+        IconButton(
+          onPressed: _loadFoodRequests,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+
+    if (_loadingRequests)
+      const Center(child: CircularProgressIndicator())
+    else if (_requestError != null)
+      Text('Unable to load requests: $_requestError')
+    else if (_foodRequests.isEmpty)
+      const Text('No food requests yet.')
+    else
+      for (final request in _foodRequests)
+        _foodRequestCard(request),
+
+    const SizedBox(height: 16),
+
+    const Text(
+      'Orders',
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        color: AppColors.dark,
+      ),
+    ),
+
+    if (orders.isEmpty)
+      const Text('No orders yet.')
+    else
+      for (final order in orders)
+        _historyCard(order),
+  ];
+}
   Widget _historyCard(OrderEntry o) {
     final (label, bg, fg) = switch (o.status) {
       OrderStatus.pending => ('Pending', const Color(0xFFFBE3A6), const Color(0xFF8A5D00)),

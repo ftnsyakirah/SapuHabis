@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/dropdown_field.dart';
 import '../services/auth_service.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_footer.dart';
@@ -90,8 +91,21 @@ class _OrganisationScreenState extends State<OrganisationScreen> {
             const SizedBox(height: 12),
             const SectionLabel('Organisation'),
             const SizedBox(height: 14),
-            ...List.generate(_config.orgFields.length, (i) {
+
+                        ...List.generate(_config.orgFields.length, (i) {
               final spec = _config.orgFields[i];
+
+              // Fields that have `options` become a dropdown.
+              if (spec.options != null) {
+                return DropdownField(
+                  label: spec.label,
+                  helper: spec.helper,
+                  options: spec.options!,
+                  onChanged: (value) => _orgCtrls[i].text = value ?? '',
+                  validator: Validators.notEmpty(spec.requiredMessage),
+                );
+              }
+
               return LabeledField(
                 label: spec.label,
                 helper: spec.helper,
@@ -102,6 +116,10 @@ class _OrganisationScreenState extends State<OrganisationScreen> {
                 validator: Validators.notEmpty(spec.requiredMessage),
               );
             }),
+
+
+
+
             const SizedBox(height: 4),
             const SectionLabel('Contact and login'),
             const SizedBox(height: 14),

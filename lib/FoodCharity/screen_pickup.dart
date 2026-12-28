@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDateP
 import 'package:flutter/material.dart';
 import '../widgets/fc_common.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
 import 'pickup_store.dart';
@@ -14,10 +15,22 @@ const _mint = Color(0xFFE1ECD9);
 const _thumb = Color(0xFFF1E7D2);
 
 class ApprovedRequest {
+  final int? foodRequestId;
+  final int? supermarketId;
   final String name, meta;
-  final String? image; // asset path
+  final int quantity;
+  final String? image;
   final IconData icon;
-  const ApprovedRequest(this.name, this.meta, {this.image, this.icon = Icons.fastfood});
+
+  const ApprovedRequest(
+    this.name,
+    this.meta, {
+    this.foodRequestId,
+    this.supermarketId,
+    this.quantity = 1,
+    this.image,
+    this.icon = Icons.fastfood,
+  });
 }
 
 class _Picked {
@@ -59,14 +72,72 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   DateTime? _date;
   TimeOfDay? _time; // null = any time
   final _notes = TextEditingController();
+
+  // Approved requests from Supabase
+  List<ApprovedRequest> _approvedRequests = [];
+  bool _isLoading = false;
+  String? _error;
+  bool _isSubmitting = false;
+
   // Pickups come from the shared store, so every screen sees the same data.
   List<PickupRecord> get _upcoming => PickupStore.instance.active;
+
+  Future<List<Map<String, dynamic>>> _fetchApprovedRequests() async {
+  final user = Supabase.instance.client.auth.currentUser;
+
+  if (user == null) {
+    return [];
+  }
+
+  final data = await Supabase.instance.client
+      .from('food_requests')
+      .select('id, supermarket_id, item_name, item_meta, quantity, image_url')
+      .eq('status', 'approved')
+      .eq('charity_auth_uid', user.id);
+
+  return List<Map<String, dynamic>>.from(data);
+}
+
+Future<void> _loadApprovedRequests() async {
+  setState(() {
+    _isLoading = true;
+    _error = null;
+  });
+
+  try {
+    final data = await _fetchApprovedRequests();
+
+    if (!mounted) return;
+
+    setState(() {
+      _approvedRequests = data.map((row) {
+        return ApprovedRequest(
+      (row['item_name'] ?? '').toString(),
+        (row['item_meta'] ?? '').toString(),
+        foodRequestId: (row['id'] as num).toInt(),
+        supermarketId: (row['supermarket_id'] as num).toInt(),
+        quantity: (row['quantity'] as num?)?.toInt() ?? 1,
+        );
+      }).toList();
+
+      _isLoading = false;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _error = e.toString();
+      _isLoading = false;
+    });
+  }
+}
 
   @override
   void initState() {
     super.initState();
     PickupStore.instance.addListener(_onStoreChanged);
-  }
+    _loadApprovedRequests();
+}
 
   @override
   void dispose() {
@@ -258,18 +329,107 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         child: Icon(icon, size: 20, color: Colors.white),
       );
 
-  // ---------- confirm + QR ----------
+  Future<void> _savePickupToSupabase({
+  required ApprovedRequest request,
+  required DateTime pickupDateTime,
+  required String pickupCode,
+  required String qrData,
+  }) async {
+  final supabase = Supabase.instance.client;
+  final user = supabase.auth.currentUser;
 
-  void _confirm() {
-    if (_request == null) return _snack('Please choose an item to collect');
-    if (_date == null) return _snack('Please choose a pickup date');
-    final r = widget.approved[_request!];
+  if (user == null) {
+    throw Exception('Please log in before scheduling pickup');
+  }
+
+  await supabase.from('pickup_schedules').insert({
+    'food_request_id': request.foodRequestId,
+    'supermarket_id': request.supermarketId,
+    'charity_auth_uid': user.id,
+    'food_bank_name': 'Johor Food Bank',
+    'item_name': request.name,
+    'item_meta': request.meta,
+    'quantity': request.quantity,
+    'pickup_time': pickupDateTime.toUtc().toIso8601String(),
+    'status': 'scheduled',
+    'pickup_code': pickupCode,
+    'qr_data': qrData,
+  });
+}
+
+  // ---------- confirm + QR ----------
+  Future<void> _confirm() async {
+  if (_isSubmitting) return;
+
+  final user = Supabase.instance.client.auth.currentUser;
+
+  if (user == null) {
+    return _snack('Please log in before scheduling pickup');
+  }
+
+  if (_request == null ||
+      _request! < 0 ||
+      _request! >= _approvedRequests.length) {
+    return _snack('Please choose an available request');
+  }
+
+  if (_date == null) {
+    return _snack('Please choose a pickup date');
+  }
+
+  if (_time == null) {
+    return _snack('Please choose a pickup time');
+  }
+
+  final r = _approvedRequests[_request!];
+
+  if (r.foodRequestId == null || r.supermarketId == null) {
+    return _snack('Invalid request or supermarket ID');
+  }
+
+  final pickupDateTime = DateTime(
+    _date!.year,
+    _date!.month,
+    _date!.day,
+    _time!.hour,
+    _time!.minute,
+  );
+
+  if (!pickupDateTime.isAfter(DateTime.now())) {
+    return _snack('Please choose a future pickup date and time');
+  }
+
+  final when = _whenLabel;
+
+  // Generate pickup code and QR data
+  final code = 'SH-${DateTime.now().microsecondsSinceEpoch}';
+  final qrData = 'SAPUHABIS|$code|${r.name}|$when';
+
+  setState(() {
+    _isSubmitting = true;
+  });
+
+  try {
+    // Save to Supabase first
+    await _savePickupToSupabase(
+      request: r,
+      pickupDateTime: pickupDateTime,
+      pickupCode: code,
+      qrData: qrData,
+    );
+
+    if (!mounted) return;
+
+    // Only save locally after Supabase succeeds
     final pickup = PickupStore.instance.add(
       itemName: r.name,
       itemMeta: r.meta,
       image: r.image,
-      when: _whenLabel,
+      when: when,
+      pickupCode: code,
+      pickupQrData: qrData,
     );
+
     setState(() {
       _request = null;
       _date = null;
@@ -277,8 +437,21 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       _notes.clear();
       _tab = 1;
     });
+
     _showQr(pickup, confirmed: true);
+  } catch (e) {
+    if (!mounted) return;
+
+    debugPrint('Pickup save error: $e');
+    _snack('Failed to save pickup. Please try again.');
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSubmitting = false;
+      });
+    }
   }
+}
 
   void _showQr(PickupRecord p, {bool confirmed = false}) {
     showModalBottomSheet(
@@ -511,10 +684,29 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
   List<Widget> _scheduleTab() => [
         _sectionTitle('1. Choose item to collect'),
-        if (widget.approved.isEmpty)
-          const Text('No approved requests yet.',
-              style: TextStyle(fontSize: 11, color: AppColors.textGrey)),
-        for (int i = 0; i < widget.approved.length; i++) _requestCard(i),
+        if (_isLoading)
+  const Center(
+    child: CircularProgressIndicator(),
+  )
+else if (_error != null)
+  Text(
+    'Failed to load approved requests: $_error',
+    style: const TextStyle(
+      fontSize: 11,
+      color: Color(0xFFB3402D),
+    ),
+  )
+else if (_approvedRequests.isEmpty)
+  const Text(
+    'No approved requests yet.',
+    style: TextStyle(
+      fontSize: 11,
+      color: AppColors.textGrey,
+    ),
+  )
+else
+  for (int i = 0; i < _approvedRequests.length; i++)
+    _requestCard(i),
         const SizedBox(height: 14),
         _sectionTitle('2. Pickup date & time'),
         GestureDetector(
@@ -560,7 +752,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         SizedBox(
           height: 46,
           child: ElevatedButton(
-            onPressed: _confirm,
+            onPressed: _isSubmitting ? null : _confirm,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.green,
               foregroundColor: Colors.white,
@@ -573,7 +765,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       ];
 
   Widget _requestCard(int i) {
-    final r = widget.approved[i];
+    final r = _approvedRequests[i];
     final selected = _request == i;
     return GestureDetector(
       onTap: () => setState(() => _request = i),

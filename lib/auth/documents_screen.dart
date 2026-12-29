@@ -115,8 +115,10 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               // Flow: Documents -> Login (Welcome stays at the bottom).
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      LoginScreen(initialEmail: widget.orgData['email']),
+                  builder: (_) => LoginScreen(
+                    accountType: widget.accountType,
+                    initialEmail: widget.orgData['email'],
+                  ),
                 ),
                 (route) => route.isFirst,
               );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../services/auth_service.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_footer.dart';
 import '../widgets/auth_page.dart';
@@ -49,15 +48,6 @@ class _OrganisationScreenState extends State<OrganisationScreen> {
 
   void _continue() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    if (AuthService.emailExists(_emailCtrl.text)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This email is already registered. Please log in.'),
-        ),
-      );
-      return;
-    }
 
     // Everything the user typed, ready to send to your backend at the end.
     final data = <String, String>{

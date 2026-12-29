@@ -50,6 +50,7 @@ Future<void> confirmLogout(BuildContext context) async {
   );
   if (ok != true || !context.mounted) return;
 
+  AuthService.logout(); // forget the login token
   Navigator.of(context).pushAndRemoveUntil(
     MaterialPageRoute(builder: (_) => const WelcomeScreen()),
     (route) => false,

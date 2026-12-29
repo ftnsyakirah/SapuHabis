@@ -1,17 +1,22 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_page.dart';
 import '../widgets/sapu_logo.dart';
 import 'account_type.dart';
+import 'home_router.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final AccountType accountType;
-  const LoginScreen({super.key, required this.accountType});
+
+  /// Pre-fills the email (used right after registration).
+  final String? initialEmail;
+  const LoginScreen({super.key, required this.accountType, this.initialEmail});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -47,12 +52,24 @@ class _LoginScreenState extends State<LoginScreen> {
         accountType: widget.accountType,
       );
       if (!mounted) return;
-      // TODO: save result['access_token'] (e.g. flutter_secure_storage)
-      // and open your home screen here.
-      final pending = result['verification_status'] == 'pending';
-      _snack(pending
-          ? 'Logged in. Your organisation is still being verified.'
-          : 'Logged in successfully.');
+      final token = result['access_token'];
+      if (token is! String) {
+        _snack('Unexpected response from the server.');
+        return;
+      }
+
+      final account = Account.fromLogin(
+        result,
+        email: email,
+        fallbackType: widget.accountType,
+      );
+      AuthService.signIn(account: account, token: token);
+
+      if (account.status == 'pending') {
+        _snack('Logged in. Your organisation is still being verified.');
+      }
+      // Flow: Login -> FoodBusiness home (Inventory) or Charity home.
+      goToHome(context, account);
     } on ApiException catch (e) {
       _snack(e.message);
     } on TimeoutException {

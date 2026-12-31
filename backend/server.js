@@ -10,6 +10,8 @@ const { openDatabase } = require('./database');
 const catalog = require('./catalog');
 const orders = require('./orders');
 const impact = require('./impact');
+const charities = require('./charities');
+const { createGeocoder } = require('./geocode');
 const { seedDemoDataIfEmpty } = require('./seed');
 const { gatewayFromEnv, PaymentError, WebhookSignatureError } = require('./payments');
 
@@ -56,15 +58,17 @@ async function createApp({
   publicBaseUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 8000}`,
   holdMinutes = Number(process.env.ORDER_HOLD_MINUTES || 30), 
   shopKey = process.env.SHOP_API_KEY || '',
+  geocoder = createGeocoder(),
 } = {}) {
   const db = await openDatabase({ connectionString: databaseUrl, schema });
   await db.exec(catalog.SCHEMA);
   await db.exec(orders.ORDER_SCHEMA);
+  await db.exec(charities.CHARITY_SCHEMA);
   await catalog.migrateCatalogSchema(db);
   await orders.migrateOrderSchema(db);
   if (seed) await seedDemoDataIfEmpty(db, now());
 
-  const ctx = { db, gateway, now, holdMinutes, shopKey, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
+  const ctx = { db, gateway, geocoder, now, holdMinutes, shopKey, baseUrl: publicBaseUrl.replace(/\/+$/, '') };
   const corsOrigin = process.env.CORS_ORIGIN || '*';
 
   // Shops prove who they are with a shared key in the X-Shop-Key header.
@@ -95,8 +99,8 @@ async function createApp({
       if (req.method === 'OPTIONS') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': corsOrigin,
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, X-Shop-Key',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, X-Shop-Key, X-Charity-Token',
         });
         return res.end();
       }
@@ -111,6 +115,16 @@ async function createApp({
           const event = gateway.verifyWebhook(raw, req.headers['stripe-signature'], { now: now().getTime() });
           const result = await orders.handleWebhookEvent(ctx, event);
           return send(200, { received: true, result });
+        }
+        if (path === '/api/charities') {
+          let body;
+          try {
+            body = JSON.parse((await readBody(req)) || '{}');
+          } catch (err) {
+            if (err instanceof orders.OrderError) throw err;
+            return send(400, { error: 'invalid_json', message: 'Request body is not valid JSON' });
+          }
+          return send(201, await charities.createCharity(ctx, body));
         }
         if (path === '/api/orders') {
           let body;
@@ -132,7 +146,28 @@ async function createApp({
         return send(404, { error: 'not_found' });
       }
 
+      const readJson = async () => {
+        try {
+          return JSON.parse((await readBody(req)) || '{}');
+        } catch (err) {
+          if (err instanceof orders.OrderError) throw err;
+          throw new orders.OrderError(400, 'invalid_json', 'Request body is not valid JSON');
+        }
+      };
+      const charityPath = path.match(/^\/api\/charities\/(chr_[a-f0-9]{16})$/);
+
+      if (req.method === 'PUT') {
+        if (charityPath) {
+          return send(200, await charities.updateCharity(ctx, charityPath[1], req.headers['x-charity-token'], await readJson()));
+        }
+        return send(404, { error: 'not_found' });
+      }
+
       if (req.method !== 'GET') return send(405, { error: 'method_not_allowed' });
+
+      if (charityPath) {
+        return send(200, await charities.getCharity(ctx, charityPath[1], req.headers['x-charity-token']));
+      }
 
       if (path === '/api/health') return send(200, { status: 'ok' });
 

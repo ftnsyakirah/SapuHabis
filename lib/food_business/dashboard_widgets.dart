@@ -5,8 +5,18 @@ import '../theme/app_colors.dart';
 import 'food_ui.dart';
 
 const _monthNames = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// 'Dec 2026'
@@ -75,7 +85,11 @@ class MonthChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.calendar_today_outlined, size: 14, color: AppColors.green),
+          const Icon(
+            Icons.calendar_today_outlined,
+            size: 14,
+            color: AppColors.green,
+          ),
           const SizedBox(width: 6),
           Text(
             monthYearLabel(DateTime.now()),
@@ -108,6 +122,7 @@ class DashCard extends StatelessWidget {
 }
 
 /// Coloured icon + big number + label (+ small tag). Used on Dashboard and Analytics.
+/// Compact stat card with icon on the left and details on the right.
 class StatCard extends StatelessWidget {
   final IconData icon;
   final String value;
@@ -127,53 +142,71 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SoftCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          // Icon on the left
           Container(
-            width: 40,
-            height: 40,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 22, color: accent),
+            child: Icon(icon, size: 21, color: accent),
           ),
-          const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 24,
-                height: 1.1,
-                fontWeight: FontWeight.w800,
-                color: AppColors.dark,
-              ),
+
+          const SizedBox(width: 10),
+
+          // Number, label and note on the right
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 23,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.dark,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 2),
+
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textGrey,
+                  ),
+                ),
+
+                if (note != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    note!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      color: AppColors.textGrey,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textGrey,
-            ),
-          ),
-          if (note != null) ...[
-            const SizedBox(height: 8),
-            PillTag(
-              text: note!,
-              background: accent.withValues(alpha: 0.12),
-              foreground: accent,
-            ),
-          ],
         ],
       ),
     );
@@ -189,7 +222,9 @@ class StatGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = <Widget>[];
     for (var i = 0; i < cards.length; i += 2) {
-      final second = i + 1 < cards.length ? cards[i + 1] : const SizedBox.shrink();
+      final second = i + 1 < cards.length
+          ? cards[i + 1]
+          : const SizedBox.shrink();
       rows.add(
         Padding(
           padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
@@ -255,7 +290,11 @@ class SectionHeader extends StatelessWidget {
                       color: AppColors.green,
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.green),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppColors.green,
+                  ),
                 ],
               ),
             ),

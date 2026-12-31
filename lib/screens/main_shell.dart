@@ -54,7 +54,9 @@ class MainShell extends StatelessWidget {
                 activeIcon: Icon(Icons.favorite),
                 label: 'Favourite'),
             BottomNavigationBarItem(
-                icon: Icon(Icons.more_horiz), label: 'More'),
+                icon: Icon(Icons.settings_outlined),
+                activeIcon: Icon(Icons.settings),
+                label: 'Settings'),
           ],
         ),
       ),

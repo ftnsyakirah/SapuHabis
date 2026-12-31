@@ -4,7 +4,15 @@ import '../theme/app_colors.dart';
 import 'dashboard_models.dart';
 import 'dashboard_screen.dart';
 import 'dashboard_widgets.dart';
+import 'food_ui.dart';
 import 'impact_charts.dart';
+
+const _accents = [
+  AppColors.green,
+  FoodUi.teal,
+  FoodUi.amber,
+  FoodUi.terracotta,
+];
 
 class ImpactAnalyticsScreen extends StatefulWidget {
   const ImpactAnalyticsScreen({super.key});
@@ -16,6 +24,13 @@ class ImpactAnalyticsScreen extends StatefulWidget {
 class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
   int _tab = 0;
 
+  static const _navItems = [
+    NavItemData(Icons.home_outlined, Icons.home_rounded, 'Dashboard'),
+    NavItemData(Icons.bar_chart_rounded, Icons.bar_chart_rounded, 'Analytics'),
+    NavItemData(Icons.description_outlined, Icons.description_rounded, 'Reports'),
+    NavItemData(Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final data = impactTabs[_tab];
@@ -24,18 +39,18 @@ class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
       backgroundColor: AppColors.cream,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const DashHeader(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Flexible(
                     child: Text(
-                      'Impact Analytics',
+                      'Impact analytics',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -49,34 +64,44 @@ class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
                   MonthChip(),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 4),
+              const Text(
+                'See how much food waste you are preventing.',
+                style: TextStyle(fontSize: 13, color: AppColors.textGrey),
+              ),
+              const SizedBox(height: 16),
               _Tabs(
                 labels: [for (final t in impactTabs) t.label],
                 selected: _tab,
                 onSelect: (i) => setState(() => _tab = i),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               StatGrid(
                 cards: [
-                  for (final m in data.metrics)
-                    StatCard(icon: m.icon, value: m.value, label: m.label),
+                  for (var i = 0; i < data.metrics.length; i++)
+                    StatCard(
+                      icon: data.metrics[i].icon,
+                      value: data.metrics[i].value,
+                      label: data.metrics[i].label,
+                      accent: _accents[i % _accents.length],
+                    ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               DashCard(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       data.series.title,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w800,
                         color: AppColors.dark,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     LineAreaChart(
                       values: data.series.values,
                       labels: data.series.labels,
@@ -85,10 +110,10 @@ class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
                 ),
               ),
               if (data.showDistribution) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 const _DistributionCard(),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -96,8 +121,8 @@ class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
                   onPressed: () => comingSoon(context, 'Report download'),
                   icon: const Icon(Icons.download_rounded, size: 20),
                   label: const Text(
-                    'Download Report',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    'Download report',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.green,
@@ -113,7 +138,9 @@ class _ImpactAnalyticsScreenState extends State<ImpactAnalyticsScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _AnalyticsNav(
+      bottomNavigationBar: AppBottomBar(
+        items: _navItems,
+        currentIndex: 1,
         onTap: (i) {
           if (i == 0) openDashboard(context);
           if (i == 2) comingSoon(context, 'Reports');
@@ -130,15 +157,19 @@ class _Tabs extends StatelessWidget {
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelect;
-  const _Tabs({required this.labels, required this.selected, required this.onSelect});
+  const _Tabs({
+    required this.labels,
+    required this.selected,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.softGreen,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
@@ -147,23 +178,21 @@ class _Tabs extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onSelect(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                   decoration: BoxDecoration(
-                    color: i == selected ? Colors.white : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: i == selected ? AppColors.border : Colors.transparent,
-                    ),
+                    color: i == selected ? AppColors.green : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       labels[i],
                       style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: i == selected ? FontWeight.w800 : FontWeight.w600,
-                        color: i == selected ? AppColors.dark : AppColors.textGrey,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: i == selected ? Colors.white : AppColors.green,
                       ),
                     ),
                   ),
@@ -187,14 +216,14 @@ class _DistributionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Distribution Breakdown',
+            'Distribution breakdown',
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w800,
               color: AppColors.dark,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Row(
             children: [
               DonutChart(
@@ -207,12 +236,12 @@ class _DistributionCard extends StatelessWidget {
                   children: [
                     for (final s in distribution)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Row(
                           children: [
                             Container(
-                              width: 9,
-                              height: 9,
+                              width: 10,
+                              height: 10,
                               decoration: BoxDecoration(
                                 color: s.color,
                                 shape: BoxShape.circle,
@@ -223,7 +252,7 @@ class _DistributionCard extends StatelessWidget {
                               child: Text(
                                 s.label,
                                 style: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   color: AppColors.dark,
                                 ),
                               ),
@@ -231,7 +260,7 @@ class _DistributionCard extends StatelessWidget {
                             Text(
                               '${s.percent.round()}%',
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.dark,
                               ),
@@ -245,74 +274,6 @@ class _DistributionCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Dashboard / Analytics / Reports / Settings (as in the design).
-class _AnalyticsNav extends StatelessWidget {
-  final ValueChanged<int> onTap;
-  const _AnalyticsNav({required this.onTap});
-
-  static const _selected = 1;
-  static const _items = [
-    (Icons.home_outlined, Icons.home, 'Dashboard'),
-    (Icons.bar_chart_rounded, Icons.bar_chart_rounded, 'Analytics'),
-    (Icons.description_outlined, Icons.description, 'Reports'),
-    (Icons.settings_outlined, Icons.settings, 'Settings'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(_items.length, (i) {
-              final selected = i == _selected;
-              final item = _items[i];
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTap(i),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: selected ? AppColors.softGreen : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        selected ? item.$2 : item.$1,
-                        size: 20,
-                        color: selected ? AppColors.green : AppColors.dark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.$3,
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected ? AppColors.green : AppColors.dark,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ),
-        ),
       ),
     );
   }

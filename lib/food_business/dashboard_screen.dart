@@ -19,9 +19,9 @@ void openDashboard(BuildContext context) {
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
-  void _openSell(BuildContext context) => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const SellScreen()),
-      );
+  void _openSell(BuildContext context) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const SellScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -90,11 +90,15 @@ class DashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               DashCard(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 child: Column(
                   children: [
                     for (var i = 0; i < nearExpiryItems.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, color: AppColors.border),
+                      if (i > 0)
+                        const Divider(height: 1, color: AppColors.border),
                       _NearExpiryRow(
                         item: nearExpiryItems[i],
                         onTap: () => _openSell(context),
@@ -160,7 +164,8 @@ class DashboardScreen extends StatelessWidget {
       bottomNavigationBar: FoodBottomNav(
         currentIndex: 0,
         onTap: (i) {
-          if (i == 1) Navigator.of(context).popUntil((r) => r.isFirst); // Sell or Donate
+          if (i == 1)
+            Navigator.of(context).popUntil((r) => r.isFirst); // Sell or Donate
           if (i == 2) comingSoon(context, 'Orders');
           if (i == 3) comingSoon(context, 'Donations');
           if (i == 4) confirmLogout(context);
@@ -224,7 +229,10 @@ class _NearExpiryRow extends StatelessWidget {
                     item.detail,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, color: AppColors.textGrey),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textGrey,
+                    ),
                   ),
                 ],
               ),
@@ -237,11 +245,18 @@ class _NearExpiryRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   item.daysLabel,
-                  style: const TextStyle(fontSize: 9.5, color: AppColors.textGrey),
+                  style: const TextStyle(
+                    fontSize: 9.5,
+                    color: AppColors.textGrey,
+                  ),
                 ),
               ],
             ),
-            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textGrey),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: AppColors.textGrey,
+            ),
           ],
         ),
       ),
@@ -256,13 +271,24 @@ class RiskPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg, label) = switch (risk) {
-      RiskLevel.high => (const Color(0xFFFBE0DC), const Color(0xFFC0392B), 'High Risk'),
-      RiskLevel.medium => (const Color(0xFFFCEFC7), const Color(0xFFB7791F), 'Medium'),
+      RiskLevel.high => (
+        const Color(0xFFFBE0DC),
+        const Color(0xFFC0392B),
+        'High Risk',
+      ),
+      RiskLevel.medium => (
+        const Color(0xFFFCEFC7),
+        const Color(0xFFB7791F),
+        'Medium',
+      ),
       RiskLevel.low => (AppColors.softGreen, AppColors.green, 'Low'),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Text(
         label,
         style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: fg),
@@ -291,7 +317,11 @@ class _RecommendationCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.auto_awesome_outlined, size: 22, color: AppColors.green),
+            const Icon(
+              Icons.auto_awesome_outlined,
+              size: 22,
+              color: AppColors.green,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -308,12 +338,19 @@ class _RecommendationCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     rec.subtitle,
-                    style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textGrey,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.north_east_rounded, size: 18, color: AppColors.green),
+            const Icon(
+              Icons.north_east_rounded,
+              size: 18,
+              color: AppColors.green,
+            ),
           ],
         ),
       ),
@@ -343,12 +380,18 @@ class _QuickAction extends StatelessWidget {
         decoration: BoxDecoration(
           color: filled ? AppColors.green : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: filled ? AppColors.green : AppColors.border),
+          border: Border.all(
+            color: filled ? AppColors.green : AppColors.border,
+          ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 24, color: filled ? Colors.white : AppColors.green),
+            Icon(
+              icon,
+              size: 24,
+              color: filled ? Colors.white : AppColors.green,
+            ),
             const SizedBox(height: 6),
             Text(
               label,

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
-import '../widgets/sapu_logo.dart';
+import 'food_ui.dart';
 
 const _monthNames = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -33,59 +33,33 @@ void comingSoon(BuildContext context, String feature) {
     ..showSnackBar(SnackBar(content: Text('$feature is coming soon')));
 }
 
-/// "Business · Tesco Skudai" (uses the organisation name from login when known).
-String businessSubtitle() {
+/// The organisation name from login when known, otherwise 'My business'.
+String businessName() {
   final name = AuthService.current?.name ?? '';
-  return 'Business · ${name.isEmpty ? 'My business' : name}';
+  return name.isEmpty ? 'My business' : name;
 }
 
-/// Logo with the business name under it (left) and the bell (right).
+/// "Business · Tesco Skudai"
+String businessSubtitle() => 'Business · ${businessName()}';
+
+String greetingForNow() {
+  final hour = DateTime.now().hour;
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/// Back + notification buttons (left), logo with the business name (right).
 class DashHeader extends StatelessWidget {
   const DashHeader({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SapuLogo(height: 32),
-              const SizedBox(height: 3),
-              Text(
-                businessSubtitle(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: AppColors.textGrey),
-              ),
-            ],
-          ),
-        ),
-        GestureDetector(
-          onTap: () => comingSoon(context, 'Notifications'),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Icon(
-              Icons.notifications_none_rounded,
-              size: 20,
-              color: AppColors.dark,
-            ),
-          ),
-        ),
-      ],
-    );
+    return AppTopBar(subtitle: businessSubtitle());
   }
 }
 
-/// "Oct 2025" with a calendar icon (shows the current month).
+/// "Dec 2026" with a calendar icon (shows the current month).
 class MonthChip extends StatelessWidget {
   const MonthChip({super.key});
 
@@ -95,59 +69,51 @@ class MonthChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const Icon(Icons.calendar_today_outlined, size: 14, color: AppColors.green),
+          const SizedBox(width: 6),
           Text(
             monthYearLabel(DateTime.now()),
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
               color: AppColors.dark,
             ),
           ),
-          const SizedBox(width: 8),
-          const Icon(Icons.calendar_today_outlined, size: 14, color: AppColors.green),
         ],
       ),
     );
   }
 }
 
-/// White rounded card with a thin border.
+/// White rounded card (same look everywhere).
 class DashCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   const DashCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
+    this.padding = const EdgeInsets.all(16),
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: child,
-    );
+    return SoftCard(padding: padding, child: child);
   }
 }
 
-/// Icon + big number + label (+ small note). Used for Dashboard and Analytics.
+/// Coloured icon + big number + label (+ small tag). Used on Dashboard and Analytics.
 class StatCard extends StatelessWidget {
   final IconData icon;
   final String value;
   final String label;
   final String? note;
+  final Color accent;
 
   const StatCard({
     super.key,
@@ -155,62 +121,59 @@ class StatCard extends StatelessWidget {
     required this.value,
     required this.label,
     this.note,
+    this.accent = AppColors.green,
   });
 
   @override
   Widget build(BuildContext context) {
-    return DashCard(
-      padding: const EdgeInsets.all(12),
-      child: Row(
+    return SoftCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: AppColors.softGreen,
-              borderRadius: BorderRadius.circular(11),
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 20, color: AppColors.green),
+            child: Icon(icon, size: 22, color: accent),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      height: 1.1,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.dark,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.dark,
-                  ),
-                ),
-                if (note != null)
-                  Text(
-                    note!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9.5, color: AppColors.textGrey),
-                  ),
-              ],
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 24,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                color: AppColors.dark,
+              ),
             ),
           ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textGrey,
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 8),
+            PillTag(
+              text: note!,
+              background: accent.withValues(alpha: 0.12),
+              foreground: accent,
+            ),
+          ],
         ],
       ),
     );
@@ -251,36 +214,50 @@ class SectionHeader extends StatelessWidget {
   final String title;
   final String? actionLabel;
   final VoidCallback? onAction;
-  const SectionHeader({super.key, required this.title, this.actionLabel, this.onAction});
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppColors.dark,
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.dark,
+            ),
           ),
         ),
         if (actionLabel != null)
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: onAction,
-            child: Row(
-              children: [
-                Text(
-                  actionLabel!,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.green,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    actionLabel!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.green,
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.green),
-              ],
+                  const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.green),
+                ],
+              ),
             ),
           ),
       ],

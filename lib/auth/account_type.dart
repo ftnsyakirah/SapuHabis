@@ -9,9 +9,9 @@ class FieldSpec {
   final String helper;
   final String requiredMessage;
   final TextInputType keyboardType;
-  
-   final List<String>? options;
-   
+
+  final List<String>? options;
+
   const FieldSpec({
     required this.key,
     required this.label,
@@ -78,14 +78,26 @@ const _foodBusiness = AccountConfig(
     ),
   ],
   documents: [
-    DocSpec('ssm_certificate', 'SSM certificate (Form 9 or 13)',
-        'Company registration certificate from SSM.'),
-    DocSpec('business_licence', 'Business or premises licence',
-        'Valid licence issued by your local council.'),
-    DocSpec('owner_id', "Director's or owner's ID (NRIC or passport)",
-        'NRIC front and back, or passport photo page.'),
-    DocSpec('halal_certificate', 'Halal or food safety certificate',
-        'e.g. JAKIM Halal or MeSTI certificate.'),
+    DocSpec(
+      'ssm_certificate',
+      'SSM certificate (Form 9 or 13)',
+      'Company registration certificate from SSM.',
+    ),
+    DocSpec(
+      'business_licence',
+      'Business or premises licence',
+      'Valid licence issued by your local council.',
+    ),
+    DocSpec(
+      'owner_id',
+      "Director's or owner's ID (NRIC or passport)",
+      'NRIC front and back, or passport photo page.',
+    ),
+    DocSpec(
+      'halal_certificate',
+      'Halal or food safety certificate',
+      'e.g. JAKIM Halal or MeSTI certificate.',
+    ),
   ],
 );
 
@@ -100,7 +112,7 @@ const _charity = AccountConfig(
     FieldSpec(
       key: 'registration_no',
       label: 'Registration no.',
-      helper: 'Your ROS or SSM registration number from your certificate.',
+      helper: 'Your ROS or SSM registration number from your certificate. e.g. 202301012345.',
       requiredMessage: 'Please enter your registration number',
     ),
     FieldSpec(
@@ -119,21 +131,34 @@ const _charity = AccountConfig(
     FieldSpec(
       key: 'address',
       label: 'Organisation address',
-      helper: 'Full address of your office or distribution centre, with '
+      helper:
+          'Full address of your office or distribution centre, with '
           'postcode and state.',
       requiredMessage: 'Please enter your organisation address',
       keyboardType: TextInputType.streetAddress,
     ),
   ],
   documents: [
-    DocSpec('registration_certificate', 'Registration certificate (ROS or SSM)',
-        'Proof that your organisation is legally registered.'),
-    DocSpec('proof_of_address', 'Proof of address',
-        'Recent utility bill or tenancy agreement for your office.'),
-    DocSpec('representative_id', "Representative's ID (NRIC or passport)",
-        'NRIC front and back, or passport photo page.'),
-    DocSpec('authorisation_letter', 'Authorisation letter',
-        'Signed letter on your letterhead authorising you to register.'),
+    DocSpec(
+      'registration_certificate',
+      'Registration certificate (ROS or SSM)',
+      'Proof that your organisation is legally registered.',
+    ),
+    DocSpec(
+      'proof_of_address',
+      'Proof of address',
+      'Recent utility bill or tenancy agreement for your office.',
+    ),
+    DocSpec(
+      'representative_id',
+      "Representative's ID (NRIC or passport)",
+      'NRIC front and back, or passport photo page.',
+    ),
+    DocSpec(
+      'authorisation_letter',
+      'Authorisation letter',
+      'Signed letter on your letterhead authorising you to register.',
+    ),
   ],
 );
 

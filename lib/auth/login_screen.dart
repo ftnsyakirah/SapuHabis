@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../food_business/inventory_screen.dart' as business;
 import '../services/api_service.dart';
+import '../services/session.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_buttons.dart';
 import '../widgets/app_text_field.dart';
@@ -61,12 +63,24 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      // Navigate to Food Charity Dashboard after successful login
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/foodcharity-dashboard',
-        (route) => false,
-      );
+      // Remember who logged in (the request screens need the user id).
+      AppSession.start(result);
+
+      if (widget.accountType == AccountType.foodBusiness) {
+        // Food Business: choose Sell or Donate.
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const business.InventoryScreen()),
+          (route) => false,
+        );
+      } else {
+        // Food Charity dashboard.
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/foodcharity-dashboard',
+          (route) => false,
+        );
+      }
     } on ApiException catch (e) {
       _snack(e.message);
     } on TimeoutException {

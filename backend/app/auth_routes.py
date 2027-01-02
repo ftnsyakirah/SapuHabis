@@ -47,7 +47,8 @@ def login(body: LoginBody):
     with pool.connection() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.password_hash, u.account_type, o.verification_status
+            SELECT u.id, u.password_hash, u.account_type, o.verification_status,
+                   o.name AS organisation_name
             FROM users u
             LEFT JOIN organisations o ON o.user_id = u.id
             WHERE u.email = %s
@@ -89,4 +90,6 @@ def login(body: LoginBody):
         "token_type": "bearer",
         "account_type": row["account_type"],
         "verification_status": row["verification_status"],
+        "user_id": row["id"],
+        "organisation_name": row["organisation_name"],
     }

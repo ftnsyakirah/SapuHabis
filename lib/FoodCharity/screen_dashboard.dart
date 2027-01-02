@@ -4,13 +4,11 @@ import 'package:flutter/material.dart';
 import '../service/catalog_api.dart';
 import 'request_repository.dart' show kApiBaseUrl;
 import '../theme/app_colors.dart';
-import 'screen_myrequest.dart';
-import 'screen_supermarket.dart';
-import 'screen_pickup.dart';
+import '../requests/charity_businesses_screen.dart';
+import '../requests/charity_requests_screen.dart';
 import 'screen_pickup_tracking.dart';
 import 'pickup_store.dart';
 import '../screens/organisation_home_screen.dart';
-import 'request_repository.dart' show kApiBaseUrl;
 import '../widgets/impact_summary_widgets.dart';
 
 // Put this file in e.g. lib/screens/foodcharity_dashboard.dart
@@ -77,7 +75,7 @@ class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
 
   void _openRequests() => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const MyRequestsScreen()),
+        MaterialPageRoute(builder: (_) => const CharityRequestsScreen()),
       );
 
   BoxDecoration _box(double r) => BoxDecoration(
@@ -328,7 +326,7 @@ ListenableBuilder(
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const MyRequestsScreen(),
+                      builder: (_) => const CharityBusinessesScreen(),
                     ),
                   ),
                 ),
@@ -338,11 +336,11 @@ ListenableBuilder(
               Expanded(
                 child: _action(
                   Icons.storefront_outlined,
-                  'View Supermarket',
+                  'My Requests',
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const SupermarketScreen(),
+                      builder: (_) => const CharityRequestsScreen(),
                     ),
                  ),
       ),
@@ -356,7 +354,7 @@ ListenableBuilder(
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const SchedulePickupScreen(),
+            builder: (_) => const CharityRequestsScreen(initialFilter: 2),
           ),
         ),
       ),

@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../auth/home_router.dart';
 import '../theme/app_colors.dart';
+import 'dashboard_screen.dart' show openDashboard;
+import 'dashboard_widgets.dart' show comingSoon;
+import '../requests/business_charities_screen.dart';
+import '../requests/request_models.dart';
+import 'food_ui.dart';
 
 // ============================================================
 // Scaffold shared by every Food Business screen
@@ -9,7 +14,17 @@ import '../theme/app_colors.dart';
 class FoodScaffold extends StatelessWidget {
   final String subtitle;
   final Widget body;
-  const FoodScaffold({super.key, required this.subtitle, required this.body});
+
+  /// Which bottom-bar tab is highlighted
+  /// (0 Dashboard, 1 Inventory, 2 Orders, 3 Donations, 4 More).
+  final int currentIndex;
+
+  const FoodScaffold({
+    super.key,
+    required this.subtitle,
+    required this.body,
+    this.currentIndex = 1,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -20,25 +35,42 @@ class FoodScaffold extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             children: [
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               FoodHeader(subtitle: subtitle),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Expanded(child: body),
             ],
           ),
         ),
       ),
       bottomNavigationBar: FoodBottomNav(
-        currentIndex: 1,
-        onTap: (i) {
-          // Inventory tab -> back to the inventory root.
-          if (i == 1) Navigator.of(context).popUntil((r) => r.isFirst);
-          // More tab -> log out (until a real "More" screen exists).
-          if (i == 4) confirmLogout(context);
-          // TODO: wire Dashboard (0), Orders (2) and Donations (3) later.
-        },
+        currentIndex: currentIndex,
+        onTap: (i) => handleFoodNavTap(context, currentIndex, i),
       ),
     );
+  }
+}
+
+/// What each bottom-bar tab does. Used by every screen that shows the bar.
+void handleFoodNavTap(BuildContext context, int current, int tapped) {
+  if (tapped == current) return;
+
+  if (tapped == 0) {
+    openDashboard(context);
+  } else if (tapped == 1) {
+    // Inventory tab -> back to the inventory root.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  } else if (tapped == 2) {
+    comingSoon(context, 'Orders');
+  } else if (tapped == 3) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BusinessCharitiesScreen(type: RequestType.donate),
+      ),
+    );
+  } else if (tapped == 4) {
+    // More tab -> log out (until a real "More" screen exists).
+    confirmLogout(context);
   }
 }
 
@@ -47,65 +79,7 @@ class FoodHeader extends StatelessWidget {
   const FoodHeader({super.key, required this.subtitle});
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.border),
-          ),
-          child: IconButton(
-            padding: EdgeInsets.zero,
-            icon: const Icon(
-              Icons.notifications_none,
-              size: 20,
-              color: AppColors.green,
-            ),
-            onPressed: () {},
-          ),
-        ),
-        const Spacer(),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: AppColors.green,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.eco, color: Colors.white, size: 18),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'SapuHabis!',
-                  style: TextStyle(
-                    color: AppColors.green,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle,
-                style: const TextStyle(fontSize: 10, color: AppColors.textGrey),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => AppTopBar(subtitle: subtitle);
 }
 
 class FoodBottomNav extends StatelessWidget {
@@ -118,68 +92,19 @@ class FoodBottomNav extends StatelessWidget {
   });
 
   static const _items = [
-    (Icons.home_outlined, Icons.home, 'Dashboard'),
-    (Icons.inventory_2_outlined, Icons.inventory_2, 'Inventory'),
-    (Icons.assignment_outlined, Icons.assignment, 'Orders'),
-    (Icons.favorite_border, Icons.favorite, 'Donations'),
-    (Icons.more_horiz, Icons.more_horiz, 'More'),
+    NavItemData(Icons.home_outlined, Icons.home_rounded, 'Dashboard'),
+    NavItemData(Icons.inventory_2_outlined, Icons.inventory_2_rounded, 'Inventory'),
+    NavItemData(Icons.assignment_outlined, Icons.assignment_rounded, 'Orders'),
+    NavItemData(Icons.favorite_border_rounded, Icons.favorite_rounded, 'Donations'),
+    NavItemData(Icons.more_horiz_rounded, Icons.more_horiz_rounded, 'More'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(_items.length, (i) {
-              final selected = i == currentIndex;
-              final item = _items[i];
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTap(i),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? AppColors.softGreen
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        selected ? item.$2 : item.$1,
-                        size: 20,
-                        color: selected ? AppColors.green : AppColors.dark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.$3,
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected ? AppColors.green : AppColors.dark,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
+    return AppBottomBar(
+      items: _items,
+      currentIndex: currentIndex,
+      onTap: onTap,
     );
   }
 }
@@ -190,28 +115,39 @@ class FoodBottomNav extends StatelessWidget {
 class ItemThumb extends StatelessWidget {
   final String path;
   final double size;
-  const ItemThumb({super.key, required this.path, this.size = 38});
+  const ItemThumb({super.key, required this.path, this.size = 54});
+
+  Widget _fallback() => Container(
+        color: AppColors.softGreen,
+        child: Icon(
+          Icons.fastfood_outlined,
+          size: size * 0.42,
+          color: AppColors.green,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
+    final Widget image;
+    if (path.isEmpty) {
+      image = _fallback();
+    } else if (path.startsWith('http')) {
+      image = Image.network(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
+    } else {
+      image = Image.asset(
+        path,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
+    }
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Image.asset(
-          path,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Container(
-            color: AppColors.softGreen,
-            child: const Icon(
-              Icons.fastfood_outlined,
-              size: 18,
-              color: AppColors.green,
-            ),
-          ),
-        ),
-      ),
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(width: size, height: size, child: image),
     );
   }
 }
@@ -225,8 +161,8 @@ class GreenPillButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
-    this.height = 30,
-    this.fontSize = 12,
+    this.height = 40,
+    this.fontSize = 13,
   });
 
   @override
@@ -239,14 +175,14 @@ class GreenPillButton extends StatelessWidget {
           backgroundColor: AppColors.green,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(height / 2),
           ),
         ),
         child: Text(
           label,
-          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800),
         ),
       ),
     );
@@ -260,12 +196,14 @@ class ListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.border),
+        boxShadow: FoodUi.softShadow,
       ),
       child: child,
     );
   }
-}
+}

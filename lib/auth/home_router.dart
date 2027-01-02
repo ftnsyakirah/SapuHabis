@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../food_business/inventory_screen.dart';
 import '../services/auth_service.dart';
+import '../services/session.dart';
 import '../theme/app_colors.dart';
 import 'account_type.dart';
 import 'organisation_home_screen.dart';
@@ -49,6 +50,7 @@ Future<void> confirmLogout(BuildContext context) async {
     ),
   );
   if (ok != true || !context.mounted) return;
+  AppSession.clear();
 
   Navigator.of(context).pushAndRemoveUntil(
     MaterialPageRoute(builder: (_) => const WelcomeScreen()),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../service/catalog_api.dart';
+import '../service/charity_inventory_api.dart';
 import 'request_repository.dart' show kApiBaseUrl;
 import '../theme/app_colors.dart';
 import 'screen_myrequest.dart';
@@ -46,7 +47,7 @@ class FoodCharityDashboard extends StatefulWidget {
 
 class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
   // The same shop listings as "Live from the shops", soonest expiry first.
-  List<CatalogItem> _items = [];
+ List<CharityInventoryItem> _items = [];
   Timer? _refresh;
 
   @override
@@ -62,18 +63,38 @@ class _FoodCharityDashboardState extends State<FoodCharityDashboard> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final api = CatalogService(baseUrl: kApiBaseUrl);
-    try {
-      final page = await api.search(pageSize: 20);
-      if (!mounted) return;
-      setState(() => _items = page.items.where((i) => !i.isSoldOut).take(4).toList());
-    } catch (_) {
-      // Server not reachable: keep what is already shown.
-    } finally {
-      api.dispose();
-    }
+Future<void> _load() async {
+  final api = CharityInventoryService();
+
+  try {
+    final items = await api.fetchInventory();
+
+    if (!mounted) return;
+
+    final today = DateUtils.dateOnly(DateTime.now());
+    final limit = today.add(const Duration(days: 3));
+
+    final nearExpiryItems = items.where((item) {
+      final expiry = DateUtils.dateOnly(item.expiryDate);
+
+      return item.quantity > 0 &&
+      !expiry.isBefore(today) &&
+      !expiry.isAfter(limit);
+    }).toList();
+    nearExpiryItems.sort(
+      (a, b) => a.expiryDate.compareTo(b.expiryDate),
+    );
+
+    setState(() {
+      _items = nearExpiryItems.take(4).toList();
+    });
+
+  } catch (e) {
+    debugPrint('Dashboard inventory error: $e');
+  } finally {
+    api.dispose();
   }
+}
 
   void _openRequests() => Navigator.push(
         context,
@@ -417,52 +438,123 @@ ListenableBuilder(
         ]),
       );
 
-  Widget _row(CatalogItem item) {
-    final high = item.expiryAt.difference(DateTime.now()).inHours < 6;
-    return InkWell(
-      onTap: _openRequests,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        child: Row(children: [
+  Widget _row(CharityInventoryItem item) {
+  final today = DateUtils.dateOnly(DateTime.now());
+  final expiry = DateUtils.dateOnly(item.expiryDate);
+  final daysLeft = expiry.difference(today).inDays;
+
+  final high = daysLeft <= 1;
+
+  return InkWell(
+    onTap: _openRequests,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 9,
+      ),
+      child: Row(
+        children: [
           Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-                color: const Color(0xFFF1E7D2),
-                borderRadius: BorderRadius.circular(8)),
-            child: const Icon(Icons.fastfood, size: 20, color: _fcGreenDark),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.title,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-              Text('${item.quantityLeft} left · ${item.business.name} · ${item.priceLabel}',
-                  style: const TextStyle(fontSize: 9, color: _fcMuted)),
-            ]),
-          ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: high ? const Color(0xFFF8DCD5) : const Color(0xFFFBE3A6),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(high ? 'High Risk' : 'Medium',
-                  style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: high ? const Color(0xFFB3402D) : const Color(0xFF8A5D00))),
+              color: const Color(0xFFF1E7D2),
+              borderRadius: BorderRadius.circular(8),
             ),
-            const SizedBox(height: 2),
-            Text(item.expiryLabel,
-                style: const TextStyle(fontSize: 9, color: _fcMuted)),
-          ]),
-          const Icon(Icons.chevron_right, size: 16, color: _fcMuted),
-        ]),
+            child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      item.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(
+                            Icons.fastfood,
+                            size: 20,
+                            color: _fcGreenDark,
+                          ),
+                    ),
+                  )
+                : const Icon(
+                    Icons.fastfood,
+                    size: 20,
+                    color: _fcGreenDark,
+                  ),
+          ),
+
+          const SizedBox(width: 10),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.foodName,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${item.quantity} ${item.unit} left · '
+                  '${item.businessName} · ${item.priceLabel}',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    color: _fcMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: high
+                      ? const Color(0xFFF8DCD5)
+                      : const Color(0xFFFBE3A6),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  high ? 'High Risk' : 'Medium',
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: high
+                        ? const Color(0xFFB3402D)
+                        : const Color(0xFF8A5D00),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 2),
+
+              Text(
+                item.expiryLabel,
+                style: const TextStyle(
+                  fontSize: 9,
+                  color: _fcMuted,
+                ),
+              ),
+            ],
+          ),
+
+          const Icon(
+            Icons.chevron_right,
+            size: 16,
+            color: _fcMuted,
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _action(IconData icon, String label,
         {bool primary = false, VoidCallback? onTap}) =>

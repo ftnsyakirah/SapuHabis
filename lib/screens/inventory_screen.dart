@@ -1,18 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../FoodCharity/request_repository.dart' show kApiBaseUrl;
-import '../service/catalog_api.dart';
-import 'favourite_store.dart';
-import '../service/order_api.dart' show Order;
-import '../service/order_store.dart';
+import '../service/charity_inventory_api.dart';
+import '../service/charity_cart_store.dart';
 import '../theme/app_colors.dart';
 import '../widgets/fc_common.dart';
-import 'checkout_screen.dart';
+import '../service/catalog_api.dart';
+import 'favourite_store.dart';
 
-/// Surplus food available to claim: live search, category filter, sorting,
-/// pull to refresh, infinite scroll, favourites and reserve / pay.
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({super.key});
 
@@ -20,361 +14,531 @@ class InventoryScreen extends StatefulWidget {
   State<InventoryScreen> createState() => _InventoryScreenState();
 }
 
+class _CartItem {
+  final CharityInventoryItem item;
+  int quantity;
+
+  _CartItem({
+    required this.item,
+    required this.quantity,
+  });
+}
+
 class _InventoryScreenState extends State<InventoryScreen> {
-  late final CatalogService _api;
-  final _searchCtrl = TextEditingController();
-  final _scroll = ScrollController();
-  Timer? _debounce;
+  late final CharityInventoryService _api;
 
-  CatalogSort _sort = CatalogSort.nearestExpiry;
-  String? _category; // null = All
-  bool _donationsOnly = false;
-  List<String> _categories = [];
+  final TextEditingController _searchController = TextEditingController();
 
-  List<CatalogItem> _items = [];
-  int _page = 1;
-  int _total = 0;
-  bool _hasNext = false;
+  List<CharityInventoryItem> _items = [];
+  final Map<int, _CartItem> _cart = {};
+  final Set<int> _favourites = {};
+
+  CharityInventoryItem? _selectedItem;
+
+  bool _showCart = false;
   bool _loading = true;
-  bool _loadingMore = false;
   String? _error;
-  int _requestId = 0;
+  String _search = '';
+  bool _freeOnly = false;
+  int _selectedQuantity = 1;
 
   @override
   void initState() {
     super.initState();
-    _api = CatalogService(baseUrl: kApiBaseUrl);
-    fcInventoryRefresh.addListener(_load);
-    _scroll.addListener(() {
-      if (_scroll.hasClients &&
-          _scroll.position.pixels >= _scroll.position.maxScrollExtent - 250) {
-        _loadMore();
-      }
-    });
-    _loadCategories();
-    _load();
+    _api = CharityInventoryService();
+    _loadInventory();
   }
 
   @override
   void dispose() {
-   fcInventoryRefresh.removeListener(_load);
-    _debounce?.cancel();
-    _searchCtrl.dispose();
-    _scroll.dispose();
+    _searchController.dispose();
     _api.dispose();
     super.dispose();
   }
 
-  CatalogFilters get _filters => CatalogFilters(
-        categories: _category == null ? null : {_category!},
-        listingType: _donationsOnly ? 'donation' : null,
-      );
-
-  Future<void> _loadCategories() async {
-    try {
-      final f = await _api.facets();
-      if (mounted) setState(() => _categories = f.categories.map((c) => c.name).toList());
-    } catch (_) {}
-  }
-
-  Future<void> _load() async {
-    final id = ++_requestId;
+  Future<void> _loadInventory() async {
     setState(() {
       _loading = true;
-      _loadingMore = false;
       _error = null;
     });
+
     try {
-      final r = await _api.search(
-        query: _searchCtrl.text,
-        filters: _filters,
-        sort: _sort,
-        page: 1,
-      );
-      if (!mounted || id != _requestId) return;
+      final items = await _api.fetchInventory();
+
+      if (!mounted) return;
+
       setState(() {
-        _items = r.items;
-        _page = r.page;
-        _total = r.total;
-        _hasNext = r.hasNext;
+        _items = items;
         _loading = false;
       });
-    } on CatalogApiException catch (e) {
-      if (!mounted || id != _requestId) return;
+    } catch (e) {
+      if (!mounted) return;
+
       setState(() {
-        _error = e.message;
         _loading = false;
-      });
-    } catch (_) {                          
-      if (!mounted || id != _requestId) return;
-      setState(() {
-        _error = 'Something went wrong';
-        _loading = false;
+        _error = e.toString();
       });
     }
   }
 
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || !_hasNext) return;
-    final id = _requestId;
-    setState(() => _loadingMore = true);
-    try {
-      final r = await _api.search(
-        query: _searchCtrl.text,
-        filters: _filters,
-        sort: _sort,
-        page: _page + 1,
+  List<CharityInventoryItem> get _filteredItems {
+    return _items.where((item) {
+      final search = _search.toLowerCase();
+
+      final matchesSearch =
+          item.foodName.toLowerCase().contains(search) ||
+          item.businessName.toLowerCase().contains(search);
+
+      final matchesFree = !_freeOnly || item.isFree;
+
+      return matchesSearch && matchesFree;
+    }).toList()
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+  }
+
+  int get _cartCount =>
+      _cart.values.fold(0, (sum, entry) => sum + entry.quantity);
+
+  double get _cartTotal => _cart.values.fold(
+        0,
+        (sum, entry) =>
+            sum + entry.item.discountedPrice * entry.quantity,
       );
-      if (!mounted || id != _requestId) return;
-      setState(() {
-        _items = [..._items, ...r.items];
-        _page = r.page;
-        _hasNext = r.hasNext;
-        _loadingMore = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
-    }
+
+  void _openDetails(CharityInventoryItem item) {
+    setState(() {
+      _selectedItem = item;
+      _selectedQuantity = 1;
+      _showCart = false;
+    });
   }
 
-  void _onSearch(String _) {
-    setState(() {});
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), _load);
-  }
+void _addToCart(CharityInventoryItem item) {
+  try {
+    CharityCartStore.instance.addItem(
+      item,
+      _selectedQuantity,
+    );
 
-  Future<void> _reserve(CatalogItem item) async {
-    final order = await Navigator.push<Order?>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CheckoutScreen(item: item, baseUrl: kApiBaseUrl),
+    setState(() {
+      _selectedItem = null;
+      _selectedQuantity = 1;
+    });
+
+    _showMessage('${item.foodName} added to My Requests cart!');
+  } catch (e) {
+    _showMessage(e.toString().replaceFirst('Exception: ', ''));
+  }
+}
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.green,
       ),
     );
-    if (!mounted) return;
-    if (order != null && order.isPaid) {
-      OrderStore.instance.addPaidOrder(order); // shows on the Orders tab
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: const Text('Order placed. See it in Orders.'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.green,
-          action: SnackBarAction(
-            label: 'View',
-            textColor: Colors.white,
-            onPressed: () => fcShellTab.value = 1,
-          ),
-        ));
-    }
-    _load(); // stock changed, refresh
   }
 
-  String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  void _toggleFavourite(int id) {
+    setState(() {
+      if (!_favourites.add(id)) {
+        _favourites.remove(id);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: fcCream,
       body: SafeArea(
-        child: Column(children: [
-          const FcPageHeader(
-            title: 'Inventory',
-            subtitle: 'Surplus food available to claim.',
-          ),
-          _searchRow(),
-          const SizedBox(height: 10),
-          _chips(),
-          const SizedBox(height: 8),
-          _resultsBar(),
-          Expanded(
-            child: RefreshIndicator(
-              color: AppColors.green,
-              onRefresh: _load,
-              child: _body(),
-            ),
-          ),
-        ]),
+        child: _showCart
+            ? _cartView()
+            : _selectedItem != null
+                ? _detailsView(_selectedItem!)
+                : _inventoryView(),
       ),
     );
   }
 
-  Widget _searchRow() => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Container(
-          height: 44,
-          decoration: fcBox(14),
+  // ---------------- INVENTORY VIEW ----------------
+
+  Widget _inventoryView() {
+    return Column(
+      children: [
+        const FcPageHeader(
+          title: 'Inventory',
+          subtitle: 'Surplus food available to claim.',
+        ),
+
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: TextField(
-            controller: _searchCtrl,
-            onChanged: _onSearch,
-            onSubmitted: (_) {
-              _debounce?.cancel();
-              _load();
+            controller: _searchController,
+            onChanged: (value) {
+              setState(() => _search = value);
             },
-            textInputAction: TextInputAction.search,
-            style: const TextStyle(fontSize: 13, color: AppColors.dark),
             decoration: InputDecoration(
-              hintText: 'Search bread, milk, halal...',
-              hintStyle: const TextStyle(fontSize: 13, color: AppColors.textGrey),
-              prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textGrey),
-              suffixIcon: _searchCtrl.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close, size: 18, color: AppColors.textGrey),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        setState(() {});
-                        _load();
-                      },
+              hintText: 'Search food or store...',
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [
+              FilterChip(
+                label: const Text('Free only'),
+                selected: _freeOnly,
+                onSelected: (value) {
+                  setState(() => _freeOnly = value);
+                },
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () {
+                  setState(() => _showCart = true);
+                },
+                icon: const Icon(Icons.shopping_cart_outlined),
+                label: Text('Cart ($_cartCount)'),
+              ),
+            ],
+          ),
+        ),
+
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+                  ? Center(
+                      child: TextButton(
+                        onPressed: _loadInventory,
+                        child: const Text('Could not load items. Try again'),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadInventory,
+                      child: GridView.builder(
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.68,
+                        ),
+                        itemCount: _filteredItems.length,
+                        itemBuilder: (context, index) {
+                          return _foodCard(_filteredItems[index]);
+                        },
+                      ),
                     ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-          ),
         ),
-      );
-
-  Widget _chips() {
-    final cats = ['All', ..._categories];
-    return SizedBox(
-      height: 32,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        children: [
-          _chip('Free only', _donationsOnly, () {
-            setState(() => _donationsOnly = !_donationsOnly);
-            _load();
-          }, icon: Icons.volunteer_activism_outlined),
-          for (final c in cats)
-            _chip(
-              _cap(c),
-              c == 'All' ? _category == null : _category == c,
-              () {
-                setState(() => _category = c == 'All' ? null : c);
-                _load();
-              },
-            ),
-        ],
-      ),
+      ],
     );
   }
 
-  Widget _chip(String label, bool selected, VoidCallback onTap, {IconData? icon}) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.green : fcCard,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: selected ? AppColors.green : fcLine),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[
-              Icon(icon, size: 13, color: selected ? Colors.white : AppColors.dark),
-              const SizedBox(width: 5),
-            ],
-            Text(label,
-                style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.dark)),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _resultsBar() => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(_loading ? 'Searching...' : '$_total item${_total == 1 ? '' : 's'}',
-              style: const TextStyle(
-                  fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.dark)),
-          PopupMenuButton<CatalogSort>(
-            tooltip: 'Sort',
-            color: Colors.white,
-            onSelected: (v) {
-              setState(() => _sort = v);
-              _load();
-            },
-            itemBuilder: (_) => [
-              for (final s in CatalogSort.values)
-                if (!s.needsLocation) // no GPS yet, so hide "Nearest to me"
-                  PopupMenuItem(
-                    value: s,
-                    child: Row(children: [
-                      Icon(s == _sort ? Icons.check : null,
-                          size: 16, color: AppColors.green),
-                      const SizedBox(width: 8),
-                      Text(s.label, style: const TextStyle(fontSize: 12)),
-                    ]),
+  Widget _foodCard(CharityInventoryItem item) {
+    return InkWell(
+      onTap: () => _openDetails(item),
+      child: Container(
+        decoration: fcBox(14),
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  _foodImage(item),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: IconButton(
+                      onPressed: () => _toggleFavourite(item.id),
+                      icon: Icon(
+                        _favourites.contains(item.id)
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        color: Colors.red,
+                      ),
+                    ),
                   ),
-            ],
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.swap_vert_rounded, size: 16, color: AppColors.dark),
-              const SizedBox(width: 4),
-              Text(_sort.label,
-                  style: const TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.dark)),
-            ]),
-          ),
-        ]),
-      );
+                ],
+              ),
+            ),
 
-  Widget _body() {
-    if (_loading) {
-      return ListView(children: const [
-        SizedBox(height: 80),
-        Center(child: CircularProgressIndicator(color: AppColors.green)),
-      ]);
-    }
-    if (_error != null) {
-      return ListView(children: [
-        const SizedBox(height: 60),
-        const FcEmptyState(icon: Icons.cloud_off_rounded, message: 'Could not reach the server.'),
-        Center(
-          child: TextButton(
-            onPressed: _load,
-            child: const Text('Try again',
-                style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.green)),
+            const SizedBox(height: 8),
+
+            Text(
+              item.foodName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+
+            Text(
+              item.businessName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11),
+            ),
+
+            Text(
+              item.priceLabel,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.green,
+              ),
+            ),
+
+            Text(
+              item.isExpired ? 'Expired' : item.expiryLabel,
+              style: TextStyle(
+                fontSize: 10,
+                color: item.isExpired ? Colors.red : Colors.grey,
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => _openDetails(item),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text('View'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------- DETAILS VIEW ----------------
+
+  Widget _detailsView(CharityInventoryItem item) {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: () {
+                setState(() => _selectedItem = null);
+              },
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const Spacer(),
+            const Text(
+              'Food Details',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Spacer(),
+            IconButton(
+              onPressed: () => _toggleFavourite(item.id),
+              icon: Icon(
+                _favourites.contains(item.id)
+                    ? Icons.favorite
+                    : Icons.favorite_border,
+              ),
+            ),
+          ],
+        ),
+
+        SizedBox(
+          height: 220,
+          child: _foodImage(item),
+        ),
+
+        const SizedBox(height: 16),
+
+        Text(
+          item.priceLabel,
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: AppColors.green,
           ),
         ),
-      ]);
-    }
-    if (_items.isEmpty) {
-      return ListView(children: const [
-        SizedBox(height: 60),
-        FcEmptyState(icon: Icons.search_off_rounded, message: 'No items match your search.'),
-      ]);
-    }
-    return ListView.separated(
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-      itemCount: _items.length + (_loadingMore ? 1 : 0),
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (_, i) {
-        if (i >= _items.length) {
-          return const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(
-              child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.green)),
+
+        if (item.discountPercent > 0)
+          Text('${item.discountPercent}% OFF'),
+
+        const SizedBox(height: 8),
+
+        Text(
+          item.foodName,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+
+        Text(item.businessName),
+
+        const SizedBox(height: 20),
+
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: fcBox(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Expiry: ${item.expiryLabel}'),
+              Text('Available: ${item.quantity} ${item.unit}'),
+              Text('Status: ${item.status}'),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+
+        Row(
+          children: [
+            IconButton(
+              onPressed: _selectedQuantity > 1
+                  ? () => setState(() => _selectedQuantity--)
+                  : null,
+              icon: const Icon(Icons.remove_circle_outline),
             ),
-          );
-        }
-        return ListingTile(item: _items[i], onReserve: () => _reserve(_items[i]));
-      },
+
+            Text(
+              '$_selectedQuantity',
+              style: const TextStyle(fontSize: 18),
+            ),
+
+            IconButton(
+              onPressed: _selectedQuantity < item.quantity
+                  ? () => setState(() => _selectedQuantity++)
+                  : null,
+              icon: const Icon(Icons.add_circle_outline),
+            ),
+
+            const Spacer(),
+
+            ElevatedButton(
+              onPressed: item.canRequest
+                  ? () => _addToCart(item)
+                  : null,
+              child: const Text('Add to Cart'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ---------------- CART VIEW ----------------
+
+  Widget _cartView() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => setState(() => _showCart = false),
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const Text(
+              'My Cart',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        Expanded(
+          child: _cart.isEmpty
+              ? const Center(child: Text('Your cart is empty'))
+              : ListView(
+                  children: _cart.values.map((entry) {
+                    return ListTile(
+                      title: Text(entry.item.foodName),
+                      subtitle: Text(
+                        '${entry.quantity} × ${entry.item.priceLabel}',
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () {
+                          setState(() {
+                            _cart.remove(entry.item.id);
+                          });
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            children: [
+              Text(
+                'Total: RM ${_cartTotal.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _cart.isEmpty ? null : () {
+                    _showMessage(
+                      'Cart ready. Request submission will be connected next.',
+                    );
+                  },
+                  child: const Text('Proceed'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _foodImage(CharityInventoryItem item) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+          ? Image.network(
+              item.imageUrl!,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  const Center(child: Icon(Icons.fastfood, size: 45)),
+            )
+          : const Center(child: Icon(Icons.fastfood, size: 45)),
     );
   }
 }
-
 /// One listing row. Also used by the Favourite screen.
 class ListingTile extends StatelessWidget {
   final CatalogItem item;

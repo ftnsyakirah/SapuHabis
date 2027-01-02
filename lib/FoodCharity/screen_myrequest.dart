@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../screens/checkout_screen.dart';
+import '../service/charity_cart_store.dart';
+import '../service/charity_inventory_api.dart';
 import '../service/catalog_api.dart';
 import '../service/order_api.dart' show Order, OrderApiException, OrderService;
 import '../service/order_store.dart';
@@ -98,6 +100,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
 
   // Real items from the shops, loaded from the server. Empty if it is unreachable.
   List<Donation> _live = [];
+  List<CharityInventoryItem> _availableInventory = [];
 
   Future<void> _loadFoodRequests() async {
   final user = Supabase.instance.client.auth.currentUser;
@@ -144,6 +147,7 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
   void initState() {
     super.initState();
     _loadLive();
+    _loadAvailableInventory();
     _loadFoodRequests();
   }
 
@@ -227,6 +231,30 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
       ],
     ),
   );
+}
+
+  Future<void> _loadAvailableInventory() async {
+  final api = CharityInventoryService();
+
+  try {
+    final items = await api.fetchInventory();
+
+    if (!mounted) return;
+
+    setState(() {
+      _availableInventory = items
+          .where((item) => item.canRequest)
+          .toList();
+    });
+
+    debugPrint(
+      'My Requests inventory loaded: ${_availableInventory.length} items',
+    );
+  } catch (e) {
+    debugPrint('Error loading My Requests inventory: $e');
+  } finally {
+    api.dispose();
+  }
 }
 
   Future<void> _loadLive() async {
@@ -353,14 +381,16 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
     }
   }
 
-  @override
+ @override
   Widget build(BuildContext context) {
-    // Rebuild when the shared orders change (for example a cancel on Orders).
     return AnimatedBuilder(
-      animation: OrderStore.instance,
+      animation: Listenable.merge([
+        OrderStore.instance,
+        CharityCartStore.instance,
+      ]),
       builder: (context, _) => _page(context),
     );
-  }
+}
 
   Widget _page(BuildContext context) {
     return Scaffold(
@@ -518,10 +548,76 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
           const Text('Free items are reserved straight away. Paid items are paid first.',
               style: TextStyle(fontSize: 10, color: AppColors.textGrey)),
           const SizedBox(height: 8),
-          if (_live.isEmpty)
-            const Text('No items to show. Check that the server is running.',
-                style: TextStyle(fontSize: 11, color: AppColors.textGrey)),
-          for (final d in _live) _donationCard(d),
+          if (_availableInventory.isEmpty)
+          const Text(
+            'No available food items at the moment.',
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.textGrey,
+    ),
+          ),
+
+          for (final item in _availableInventory)
+          ListTile(
+            leading: const Icon(
+              Icons.fastfood,
+              color: AppColors.green,
+            ),
+          title: Text(item.foodName),
+          subtitle: Text(
+            '${item.businessName} · ${item.quantity} ${item.unit} available',
+          ),
+trailing: Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    Text(
+      item.priceLabel,
+      style: const TextStyle(
+        fontWeight: FontWeight.bold,
+        color: AppColors.green,
+      ),
+    ),
+    const SizedBox(height: 4),
+    SizedBox(
+      height: 28,
+      child: ElevatedButton(
+        onPressed: () {
+          try {
+            CharityCartStore.instance.addItem(item, 1);
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '${item.foodName} added to cart!',
+                ),
+              ),
+            );
+
+            setState(() => _tab = 1);
+          } catch (e) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  e.toString().replaceFirst('Exception: ', ''),
+                ),
+              ),
+            );
+          }
+        },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.green,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+        ),
+        child: const Text(
+          'Request',
+          style: TextStyle(fontSize: 10),
+        ),
+      ),
+    ),
+  ],
+),
+        ),
         ],
       ];
 
@@ -623,18 +719,40 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
 
   List<Widget> _cartTab() {
     if (_cart.isEmpty) {
-      return [
-        _emptyState(
-          Icons.shopping_cart_outlined,
-          'Your cart is empty',
-          'Tap Request on an available item to add it here.',
-          action: TextButton(
-            onPressed: () => setState(() => _tab = 0),
-            child: const Text('Browse items',
-                style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.green)),
-          ),
+      final sharedCart = CharityCartStore.instance;
+
+if (!sharedCart.isEmpty) {
+  return [
+    for (final entry in sharedCart.items)
+      ListTile(
+        leading: const Icon(
+          Icons.fastfood,
+          color: AppColors.green,
         ),
-      ];
+        title: Text(entry.item.foodName),
+        subtitle: Text(
+          '${entry.quantity} × ${entry.item.priceLabel}',
+        ),
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () {
+            sharedCart.removeItem(entry.item.id);
+          },
+        ),
+      ),
+
+    const SizedBox(height: 16),
+
+    Text(
+      'Total: RM ${sharedCart.total.toStringAsFixed(2)}',
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+        color: AppColors.dark,
+      ),
+    ),
+  ];
+}
     }
     return [
       for (int i = 0; i < _cart.length; i++) _cartCard(i),

@@ -5,6 +5,7 @@ const cors = require('cors');
 const inventoryRoutes = require('./routes/inventory');
 const sellRoutes = require('./routes/sell');
 const donateRoutes = require('./routes/donate');
+const charityInventoryRoutes = require('./routes/charity_inventory');
 
 const app = express();
 app.use(cors());
@@ -15,6 +16,7 @@ app.get('/', (req, res) => res.json({ app: 'SapuHabis! API', status: 'ok' }));
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/sell', sellRoutes);
 app.use('/api/donate', donateRoutes);
+app.use('/api/charity/inventory', charityInventoryRoutes);
 
 // 404
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
